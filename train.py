@@ -1,0 +1,335 @@
+"""Train the policy-value net on self-play / clone shards.
+
+Ported from tactics_arena's train_conv.py where it applies:
+- --data takes several dirs (a replay window: the clone corpus plus the
+  last few generations), so one generation is a nudge on a large stable
+  dataset rather than a fit to a small self-correlated batch. That
+  difference was a 400-Elo swing in tactics_arena.
+- --pol-sharpen a: policy targets raised to a power and renormalized.
+  Search targets are flat at 48 sims; sharpening keeps the net opinionated.
+- --q-mix q: value target = (1-q)*outcome + q*root_q (the search's own root
+  value; a much lower-variance target in a luck-heavy game).
+- --value-weight: default 4, because policy cross-entropy dwarfs the
+  residual MSE through the shared trunk at 1:1 and starves the value head.
+- Training-only aux heads (--aux-weight): win/draw/loss 3-way and the final
+  LP margin. Dense extra supervision from the same games; never exported,
+  the agent code does not change.
+- Policy loss is normalized by the number of rows that carry a policy
+  target (playout-cap rows carry only a value target).
+
+Legacy shards (no root_q / wdl / margin / has_policy) load with defaults:
+root_q = z, has_policy = True, aux targets masked out.
+
+Usage: .venv/bin/python train.py --data data_clone3,data_gen0 --epochs 4 \
+    --init models/v3ch.pt --lr 1e-4 --mask --out models/gen0.pt
+"""
+import argparse
+import glob
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from ygo.features import Vocab  # noqa: E402
+from ygo.goat import GoatPool  # noqa: E402
+from ygo.model import PolicyValueNet  # noqa: E402
+from ygo.ocgcore import CardDatabase  # noqa: E402
+
+
+def load_shards(dirs):
+    arrays = {}
+    files = []
+    for d in dirs:
+        pat = d if d.endswith(".npz") else os.path.join(d, "*.npz")
+        found = sorted(glob.glob(pat))
+        if not found:  # a silently missing corpus cost a week of RL in r1
+            raise SystemExit(f"no shards match {pat}")
+        files += found
+    if not files:
+        raise SystemExit(f"no shards under {dirs}")
+    n_legacy = 0
+    for f in files:
+        with np.load(f) as z:
+            n = len(z["z"])
+            keys = set(z.files)
+            legacy = "root_q" not in keys
+            n_legacy += n if legacy else 0
+            for k in z.files:
+                a = z[k]
+                if a.dtype == np.int32:
+                    a = a.astype(np.int16)
+                arrays.setdefault(k, []).append(a)
+            if legacy:
+                arrays.setdefault("root_q", []).append(z["z"])
+                arrays.setdefault("has_policy", []).append(
+                    np.ones(n, dtype=bool))
+                arrays.setdefault("wdl", []).append(np.zeros(n, np.int8))
+                arrays.setdefault("margin", []).append(
+                    np.zeros(n, np.float32))
+                arrays.setdefault("has_aux", []).append(
+                    np.zeros(n, dtype=bool))
+            else:
+                arrays.setdefault("has_aux", []).append(
+                    np.ones(n, dtype=bool))
+    for k in ("player", "turn", "child", "game_seed", "nresp", "relabeled"):
+        if k in arrays and len(arrays[k]) != len(files):
+            del arrays[k]
+    data = {k: np.concatenate(v) for k, v in arrays.items()}
+    return data, files, n_legacy
+
+
+class AuxHeads(nn.Module):
+    """Training-only heads on the pooled state vector."""
+
+    def __init__(self, dim):
+        super().__init__()
+        self.wdl = nn.Sequential(nn.Linear(dim, dim), nn.ReLU(),
+                                 nn.Linear(dim, 3))
+        self.margin = nn.Sequential(nn.Linear(dim, dim), nn.ReLU(),
+                                    nn.Linear(dim, 1), nn.Tanh())
+
+    def forward(self, state_vec):
+        return self.wdl(state_vec), self.margin(state_vec).squeeze(-1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="data",
+                    help="comma-separated shard dirs (or .npz globs)")
+    ap.add_argument("--epochs", type=int, default=4)
+    ap.add_argument("--batch", type=int, default=1024)
+    ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--dim", type=int, default=128)
+    ap.add_argument("--layers", type=int, default=2)
+    ap.add_argument("--pointer", action="store_true",
+                    help="policy head attends over the contextual card tokens")
+    ap.add_argument("--value-weight", type=float, default=4.0)
+    ap.add_argument("--aux-weight", type=float, default=0.5)
+    ap.add_argument("--pol-sharpen", type=float, default=1.0)
+    ap.add_argument("--pol-smooth", type=float, default=0.0,
+                    help="label smoothing over LEGAL candidates: target = "
+                         "(1-eps)*pi + eps/n_legal, so no legal move's prior "
+                         "can collapse to zero (the non-root Gumbel selection "
+                         "never visits a ~0-prior move, and unvisited moves "
+                         "get a 0 target: a self-sealing blind spot)")
+    ap.add_argument("--q-mix", type=float, default=0.5)
+    ap.add_argument("--out", default="models/v0.pt")
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--mask", action="store_true",
+                    help="hide opponent hand/facedowns (honest student)")
+    ap.add_argument("--init", default=None,
+                    help="checkpoint to warm-start from (fine-tuning)")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    device = args.device or ("mps" if torch.backends.mps.is_available()
+                             else "cpu")
+    torch.manual_seed(args.seed)
+    data, files, n_legacy = load_shards(args.data.split(","))
+    if args.mask:
+        from ygo.features import mask_hidden
+        data["cards"] = mask_hidden(data["cards"])
+    n = len(data["z"])
+    # value target: outcome / root_q mix, expressed as a residual over the
+    # heuristic, halved and clamped like the head's tanh range expects
+    target = (1 - args.q_mix) * data["z"] + args.q_mix * data["root_q"]
+    data["vt"] = np.clip(target - data["heuristic"], -2, 2) / 2
+    if args.pol_sharpen != 1.0:
+        p = data["policy"] ** args.pol_sharpen
+        data["policy"] = (p / np.maximum(p.sum(-1, keepdims=True),
+                                         1e-9)).astype(np.float32)
+    print(f"{n} samples from {len(files)} shards ({n_legacy} legacy rows); "
+          f"policy rows {int(data['has_policy'].sum())}, aux rows "
+          f"{int(data['has_aux'].sum())}; device={device}; "
+          f"masked={args.mask}; q_mix={args.q_mix} sharpen={args.pol_sharpen} smooth={args.pol_smooth}")
+
+    vocab = Vocab(GoatPool(CardDatabase()))
+    net = PolicyValueNet(len(vocab), dim=args.dim,
+                         layers=args.layers, pointer=args.pointer).to(device)
+    aux = AuxHeads(args.dim).to(device)
+    if args.init:
+        ckpt = torch.load(args.init, map_location=device)
+        net.load_state_dict(ckpt["model"])
+        if "aux" in ckpt:
+            aux.load_state_dict(ckpt["aux"])
+        print(f"warm-started from {args.init}")
+    params = list(net.parameters()) + list(aux.parameters())
+    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=1e-4)
+
+    idx = np.random.default_rng(0).permutation(n)
+    n_val = max(min(n // 10, 5000), 1)
+    val_idx, train_idx = idx[:n_val], idx[n_val:]
+
+    # Keep the whole dataset on the training device and gather batches
+    # there: building batches on the host (numpy fancy indexing + ten
+    # tensor conversions per step) cost ~45 ms/step and left the GPU idle;
+    # 2.4M rows of int16 cards is ~5.5 GB, which fits a 16 GB card. Falls
+    # back to host tensors if the device runs out of memory.
+    keys = ["glob", "actions", "mask", "policy", "has_policy",
+            "vt", "wdl", "margin", "has_aux", "heuristic", "z"]
+    # cards are stored compactly: the vocab column as int16, the six small
+    # columns (zone, controller, position, level, atk/def buckets, all
+    # < 256) as uint8. That is 8 bytes per card row instead of 14, so a
+    # 2.4M-row window is ~3 GB and fits an 8 GB card.
+    data["cards_v"] = np.ascontiguousarray(data["cards"][..., 0].astype(np.int16))
+    data["cards_r"] = np.ascontiguousarray(data["cards"][..., 1:].astype(np.uint8))
+    del data["cards"]
+    keys = ["cards_v", "cards_r"] + keys
+    tensors = {}
+    tdev = device if device != "mps" else "cpu"  # mps int16 gather is slow
+    if tdev == "cuda":
+        nbytes = sum(int(data[k].nbytes) // (2 if data[k].dtype == np.int32
+                                              else 1) for k in keys)
+        free, total = torch.cuda.mem_get_info()
+        if nbytes > 0.4 * free:  # leave room for activations
+            print(f"dataset {nbytes/2**30:.1f} GB vs {free/2**30:.1f} GB free"
+                  f" on cuda: keeping it on the host", flush=True)
+            tdev = "cpu"
+    try:
+        for k in keys:
+            a = data[k]
+            if a.dtype == np.int32:
+                a = a.astype(np.int16)
+            tensors[k] = torch.from_numpy(np.ascontiguousarray(a)).to(tdev)
+    except RuntimeError as e:  # out of memory: stay on the host
+        print(f"dataset on {tdev} failed ({str(e)[:60]}); using host tensors")
+        tdev = "cpu"
+        tensors = {k: torch.from_numpy(np.ascontiguousarray(
+            data[k].astype(np.int16) if data[k].dtype == np.int32
+            else data[k])) for k in keys}
+    if tdev == "cpu" and device == "cuda":
+        tensors = {k: v.pin_memory() for k, v in tensors.items()}
+    print(f"dataset tensors on {tdev}", flush=True)
+
+    def batches(indices, shuffle):
+        order = (np.random.permutation(indices) if shuffle else indices)
+        for i in range(0, len(order), args.batch):
+            b = torch.from_numpy(order[i:i + args.batch]).to(
+                tensors["cards_v"].device)
+            cards = torch.cat([tensors["cards_v"][b].long().unsqueeze(-1),
+                               tensors["cards_r"][b].long()], dim=-1)
+            yield {
+                "cards": cards,
+                "glob": tensors["glob"][b],
+                "actions": tensors["actions"][b].long(),
+                "mask": tensors["mask"][b],
+                "policy": tensors["policy"][b],
+                "has_policy": tensors["has_policy"][b],
+                "vt": tensors["vt"][b],
+                "wdl": tensors["wdl"][b].long(),
+                "margin": tensors["margin"][b],
+                "has_aux": tensors["has_aux"][b],
+                "heur": tensors["heuristic"][b],
+                "z": tensors["z"][b],
+            }
+
+    def run(indices, train):
+        net.train(train)
+        aux.train(train)
+        tot = dict(p=0.0, v=0.0, a=0.0, acc=0.0, vo=0.0)
+        n_pol, count = 0, 0
+        for batch in batches(indices, shuffle=train):
+            if str(tensors["cards_v"].device) != device:
+                batch = {k: v.to(device, non_blocking=True)
+                         for k, v in batch.items()}
+            logits, value, sv = net.forward_full(
+                batch["cards"], batch["glob"], batch["actions"],
+                batch["mask"])
+            logp = torch.log_softmax(logits, dim=-1)
+            logp = torch.where(batch["mask"], logp, torch.zeros_like(logp))
+            hp = batch["has_policy"].float()
+            n_p = hp.sum().clamp(min=1.0)
+            pt = batch["policy"]
+            if args.pol_smooth > 0:
+                legal = batch["mask"].float()
+                pt = (1.0 - args.pol_smooth) * pt + args.pol_smooth * legal / legal.sum(-1, keepdim=True).clamp(min=1.0)
+            p_loss = (-(pt * logp).sum(-1) * hp).sum() / n_p
+            v_loss = F.mse_loss(value, batch["vt"])
+            wdl_logits, margin = aux(sv)
+            ha = batch["has_aux"].float()
+            n_a = ha.sum().clamp(min=1.0)
+            a_loss = ((F.cross_entropy(wdl_logits, batch["wdl"],
+                                       reduction="none") * ha).sum() / n_a
+                      + ((margin - batch["margin"]) ** 2 * ha).sum() / n_a)
+            loss = (p_loss + args.value_weight * v_loss
+                    + args.aux_weight * a_loss)
+            if train:
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+            bsz = len(batch["policy"])
+            with torch.no_grad():
+                pred = logits.argmax(-1)
+                tgt = batch["policy"].argmax(-1)
+                tot["acc"] += ((pred == tgt).float() * hp).sum().item()
+                # value error in OUTCOME units (heuristic + 2*residual vs
+                # the game result), comparable across projects; the raw
+                # v-loss is in halved-residual units against a mostly-
+                # heuristic target and reads ~10x smaller than it is
+                vout = (batch["heur"] + 2.0 * value).clamp(-1, 1)
+                tot["vo"] += ((vout - batch["z"]) ** 2).sum().item()
+            tot["p"] += p_loss.item() * float(n_p)
+            n_pol += float(n_p)
+            tot["v"] += v_loss.item() * bsz
+            tot["a"] += a_loss.item() * bsz
+            count += bsz
+        n_pol = max(n_pol, 1)
+        return (tot["p"] / n_pol, tot["v"] / count, tot["a"] / count,
+                tot["acc"] / n_pol, tot["vo"] / count)
+
+    history = []
+
+    def to_host():
+        # out of memory on the device mid-training: move the dataset to
+        # pinned host memory and continue (8 GB cards)
+        nonlocal tdev
+        for k in list(tensors):
+            tensors[k] = tensors[k].to("cpu").pin_memory()
+        tdev = "cpu"
+        torch.cuda.empty_cache()
+        print("device OOM during training: dataset moved to the host",
+              flush=True)
+
+    def run_safe(indices, train):
+        try:
+            return run(indices, train)
+        except RuntimeError as e:
+            if "out of memory" not in str(e).lower() or tdev == "cpu":
+                raise
+            to_host()
+            return run(indices, train)
+
+    for epoch in range(args.epochs):
+        t0 = time.time()
+        tp, tv, ta, tacc, tvo = run_safe(train_idx, True)
+        vp, vv, va, vacc, vvo = run_safe(val_idx, False)
+        history.append(dict(epoch=epoch, train_p=tp, train_v=tv,
+                            train_aux=ta, train_acc=tacc, val_p=vp,
+                            val_v=vv, val_aux=va, val_acc=vacc,
+                            val_v_outcome=vvo, secs=round(time.time() - t0)))
+        print(f"epoch {epoch}: train p={tp:.3f} v={tv:.4f} aux={ta:.3f} "
+              f"acc={tacc:.3f} | val p={vp:.3f} v={vv:.4f} aux={va:.3f} "
+              f"acc={vacc:.3f} v_outcome={vvo:.3f} [{time.time()-t0:.0f}s]",
+              flush=True)
+
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    torch.save({"model": net.state_dict(), "aux": aux.state_dict(),
+                "dim": args.dim, "layers": args.layers, "pointer": args.pointer,
+                "vocab_size": len(vocab), "masked": args.mask,
+                "train_args": vars(args), "history": history,
+                "n_samples": int(n), "n_policy_rows":
+                int(data["has_policy"].sum()),
+                "val": {"p": vp, "v": vv, "aux": va, "acc": vacc,
+                        "v_outcome": vvo}},
+               args.out)
+    print(f"saved {args.out}")
+
+
+if __name__ == "__main__":
+    main()
