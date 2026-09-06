@@ -112,7 +112,8 @@ enum : uint8_t {
 };
 enum : uint8_t { RP_OK = 0, RP_ERR = 1, RP_HELLO = 2, RP_EVAL = 3 };
 
-static const int MSG_RETRY = 1, MSG_HINT = 2, MSG_WIN = 5, MSG_NEW_TURN = 40, MSG_NEW_PHASE = 41, MSG_ATTACK = 110;
+static const int MSG_RETRY = 1, MSG_HINT = 2, MSG_WIN = 5, MSG_NEW_TURN = 40, MSG_NEW_PHASE = 41, MSG_ATTACK = 110,
+  MSG_POS_CHANGE = 53, MSG_SUMMONING = 60, MSG_SPSUMMONING = 62, MSG_FLIPSUMMONING = 64, MSG_CHAINING = 70;
 static const int MSG_SELECT_BATTLECMD = 10, MSG_SELECT_IDLECMD = 11, MSG_SELECT_EFFECTYN = 12,
   MSG_SELECT_YESNO = 13, MSG_SELECT_OPTION = 14, MSG_SELECT_CARD = 15, MSG_SELECT_CHAIN = 16,
   MSG_SELECT_PLACE = 18, MSG_SELECT_POSITION = 19, MSG_SELECT_TRIBUTE = 20, MSG_SORT_CHAIN = 21,
@@ -211,6 +212,10 @@ struct Duel {
   // whose effect is still pending: Magician of Faith's target is invisible at
   // the chain window that follows the choice, so two targets fingerprint alike
   std::vector<uint64_t> ctx_sel;
+  // this turn's card events (attacks, summons, position changes, activations):
+  // "already attacked" / "effect used" flags are invisible to every query but
+  // decide what the card may still do this turn; cleared at the new turn
+  std::vector<uint64_t> ctx_turn;
   std::vector<uint8_t> last_raw; int last_msg = 0; bool has_request = false;
   uint64_t seed[4]; uint64_t flags; uint32_t lp;
   std::vector<uint32_t> decks[4];  // main0, extra0, main1, extra1 (shuffled order)
@@ -264,11 +269,15 @@ struct Duel {
         if (status == OCG_DUEL_STATUS_AWAITING && i + 1 == frames.size() && is_request(m)) {
           last_raw.assign(p, p + n); last_msg = m; got_request = true;
           if (m == MSG_SELECT_IDLECMD || m == MSG_SELECT_BATTLECMD) ctx_sel.clear();
-        } else if (m == MSG_NEW_TURN) { turn++; turn_player = p[0]; }
+        } else if (m == MSG_NEW_TURN) { turn++; turn_player = p[0]; ctx_turn.clear(); }
+        else if ((m == MSG_SUMMONING || m == MSG_SPSUMMONING || m == MSG_FLIPSUMMONING || m == MSG_CHAINING || m == MSG_POS_CHANGE) && n >= 4) {
+          uint32_t code = p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); ctx_turn.push_back(((uint64_t)m << 32) | code);
+        }
         else if (m == MSG_NEW_PHASE) { phase = p[0] | (p[1] << 8); ctx_next = 0; ctx_attack.clear(); }
         else if (m == MSG_ATTACK && n >= 20) {   // attacker loc_info, target loc_info (con u8, loc u8, seq u32, pos u32)
           auto u32 = [&](size_t o) { return (uint32_t)(p[o] | (p[o + 1] << 8) | (p[o + 2] << 16) | ((uint32_t)p[o + 3] << 24)); };
           ctx_attack = {p[0], p[1], u32(6), code_at(p[0], p[1], u32(2)), p[10], p[11], u32(16), p[11] ? code_at(p[10], p[11], u32(12)) : 0};
+          ctx_turn.push_back(((uint64_t)MSG_ATTACK << 32) | code_at(p[0], p[1], u32(2)));
         }
         else if (m == MSG_WIN) { winner = p[0]; }
         else if (m == MSG_RETRY) { err = "engine rejected our response (MSG_RETRY)"; return false; }
@@ -286,7 +295,10 @@ struct Duel {
       if (last_msg == MSG_SELECT_IDLECMD && (t == 6 || t == 7)) ctx_next = 0x100 | t;
       if (last_msg == MSG_SELECT_BATTLECMD && (t == 2 || t == 3)) ctx_next = 0x200 | t;
     }
-    if (has_request && last_msg != MSG_SELECT_IDLECMD && last_msg != MSG_SELECT_BATTLECMD && last_msg != MSG_SELECT_PLACE && last_msg != MSG_SELECT_DISFIELD && last_msg != MSG_SELECT_CHAIN)
+    // every choice except the zone (zones never matter): the main/battle choice
+    // itself is pending during its sub-prompts (summon vs set Zaborg both ask
+    // for the tribute first), and the list is cleared at the next quiet prompt
+    if (has_request && last_msg != MSG_SELECT_PLACE && last_msg != MSG_SELECT_DISFIELD)
       note_choice(r);
     responses.push_back(r); has_request = false; OCG_DuelSetResponse(d, r.data(), r.size());
   }
@@ -356,6 +368,7 @@ struct Duel {
     mix(hdr, 4);
     mix((const uint8_t*)&ctx_next, 4); for (uint64_t v : ctx_attack) mix((const uint8_t*)&v, 8);
     { uint16_t ns = ctx_sel.size(); mix((const uint8_t*)&ns, 2); for (uint64_t v : ctx_sel) mix((const uint8_t*)&v, 8); }
+    { std::vector<uint64_t> ev = ctx_turn; std::sort(ev.begin(), ev.end()); uint16_t ne = ev.size(); mix((const uint8_t*)&ne, 2); for (uint64_t v : ev) mix((const uint8_t*)&v, 8); }
     for (uint64_t v : prompt) mix((const uint8_t*)&v, 8);
     uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryField(d, &len);
     if (buf && len) {
@@ -387,7 +400,11 @@ struct Duel {
           while (pos + 6 <= l2) { uint16_t sz = b2[pos] | (b2[pos + 1] << 8); uint32_t flag = b2[pos + 2] | (b2[pos + 3] << 8) | (b2[pos + 4] << 16) | ((uint32_t)b2[pos + 5] << 24); pos += 2 + sz; if (flag == Q_END) break; }
           recs.emplace_back((const char*)b2 + start, std::min(pos, (size_t)l2) - start);
         }
-        if (loc != 0x01u) std::sort(recs.begin(), recs.end());
+        // deck and hand keep their order: the deck IS state (draws), and hand
+        // order is the only visible trace of the engine's random generator
+        // (shuffled whenever a card returns to hand), whose state decides later
+        // random discards and shuffles; field, graves and extra are sorted
+        if (loc != 0x01u && loc != 0x02u) std::sort(recs.begin(), recs.end());
         uint16_t nr = recs.size(); mix((const uint8_t*)&nr, 2);
         for (const std::string& r : recs) mix((const uint8_t*)r.data(), r.size());
       }
@@ -1092,6 +1109,7 @@ struct SNode {
   std::vector<Resp> responses;
   std::vector<int> children;      // tree index, -1 = unexpanded
   std::vector<std::vector<Resp>> edge_autos;  // forced prompts stepped through along each edge
+  std::vector<uint8_t> edge_merged;           // edge points at a transposition target (a node first reached along another path)
   int visits = 0; double wsum = 0.0;
   bool terminal = false; double tv = 0.0;
   bool has_logits = false; std::vector<double> logits;
@@ -1100,6 +1118,7 @@ struct SNode {
   uint8_t msg = 0; std::vector<uint8_t> raw;
   std::vector<Resp> autos;
   std::vector<CandKey> sigs;      // one per response: what it does, zone-free (replays go by these)
+  std::vector<CandKey> dbg_path;  // YGO_DEBUG_REJECT: the signature path this node was first reached by
   int depth = 0; bool pending_eval = false;
   bool has_enc = false; std::vector<uint8_t> enc;
   int slot = -1;                  // parked process slot, -1 = none
@@ -1273,7 +1292,7 @@ struct Tree {
   int make_node(const Obs& o, int depth) {
     SNode n; n.depth = depth;
     if (o.winner >= 0 || !o.has_request) { n.terminal = true; n.tv = terminal_value(o.winner >= 0 ? o.winner : 2); T.push_back(n); return T.size() - 1; }
-    n.player = o.player; n.responses = o.cands; n.children.assign(o.cands.size(), -1); n.edge_autos.assign(o.cands.size(), {});
+    n.player = o.player; n.responses = o.cands; n.children.assign(o.cands.size(), -1); n.edge_autos.assign(o.cands.size(), {}); n.edge_merged.assign(o.cands.size(), 0);
     memcpy(n.key, o.key, 16); n.has_key = true; n.autos = o.autos; n.msg = o.msg; n.raw = o.raw; n.sigs = o.sigs;
     n.heur_raw = o.heur; n.heur = std::tanh(o.heur); n.leaf_value = n.heur;
     if (o.has_enc) { n.has_enc = true; n.enc = o.enc; }
@@ -1369,7 +1388,9 @@ struct Tree {
         auto it = by_key.find(kk);
         if (it != by_key.end() && it->second != parent && !T[it->second].terminal && same_sigs(T[it->second], T[c])) {
           bool on = false; for (int pn : path) if (pn == it->second) { on = true; break; }
-          if (!on) { transpositions++; int old = it->second; if (T[c].slot >= 0) { if (T[old].slot < 0) { T[old].slot = T[c].slot; parked.push_back(old); } else unpark(c); } T[c].slot = -1; c = old; }
+          if (!on && g_debug_reject) { int old = it->second; auto show = [](const std::vector<CandKey>& pth) { std::string o; for (const CandKey& k : pth) { o += "["; for (uint64_t v : k) o += std::to_string(v) + ","; o += "]"; } return o; };
+            fprintf(stderr, "[duelserver] MERGE msg %d: new path %s | old path %s\n", (int)T[c].msg, show(T[c].dbg_path).c_str(), show(T[old].dbg_path).c_str()); }
+          if (!on) { transpositions++; int old = it->second; if (T[c].slot >= 0) { if (T[old].slot < 0) { T[old].slot = T[c].slot; parked.push_back(old); } else unpark(c); } T[c].slot = -1; c = old; if (edge < (int)P.edge_merged.size()) P.edge_merged[edge] = 1; }
         } else by_key.emplace(kk, c);
       }
     }
@@ -1395,7 +1416,16 @@ struct Tree {
       if (T[c].pending_eval) extra_pending.push_back(c);
     }
   }
+  // a replay through a transposition target failed: the merge was false (some
+  // state no query exposes differed). Cut the last merged edge on the path so
+  // that line is expanded afresh from now on instead of poisoning every sim
+  int unlinked = 0;
   struct Descent { std::vector<int> path, edges; bool has_value = false; double value = 0; int child = -1; int attach_node = -1, attach_edge = -1; bool needs_eval = false; bool fresh = false; };
+  void unlink_merged(const Descent& ds) {
+    for (int k = (int)ds.edges.size() - 1; k >= 0; k--) { int n = ds.path[k], e = ds.edges[k];
+      if (e < (int)T[n].edge_merged.size() && T[n].edge_merged[e]) { T[n].children[e] = -1; T[n].edge_merged[e] = 0; unlinked++; if (g_debug_reject) fprintf(stderr, "[duelserver] unlinked merged edge at path depth %d\n", k); return; } }
+    if (g_debug_reject) fprintf(stderr, "[duelserver] rejected with no merged edge on the path (depth %zu)\n", ds.edges.size());
+  }
   Descent descend(int root, int forced) {
     Descent ds; ds.path.push_back(root); int node = root; bool first = true;
     while (!T[node].terminal) {
@@ -1422,10 +1452,13 @@ struct Tree {
     int from = start == 0 ? -1 : T[ds.path[start]].slot;
     std::vector<uint8_t> res; int attach_node = ds.path.back(), attach_edge = ds.edges.back();
     if (!request(from, q, res)) { if (q.park_slot >= 0) free_slots.push_back(q.park_slot);
+      unlink_merged(ds);
       rejected++; SNode t; t.terminal = true; t.tv = lp.player == 0 ? -1.0 : 1.0; t.depth = ds.path.size(); T.push_back(t);
       ds.child = T.size() - 1; ds.attach_node = attach_node; ds.attach_edge = attach_edge; ds.has_value = true; ds.value = t.tv; return ds; }
     bool parked_out; std::string err; std::vector<std::vector<uint8_t>> kids; int c = node_from_result(res, ds.path.size(), parked_out, err, &kids);
+    if (c >= 0 && g_debug_reject) { T[c].dbg_path = q.replay; T[c].dbg_path.push_back(q.final); }
     if (c < 0) { if (q.park_slot >= 0) free_slots.push_back(q.park_slot);
+      unlink_merged(ds);
       if (g_debug_reject) { std::string path; for (const CandKey& k : q.replay) { path += "["; for (uint64_t v : k) path += std::to_string(v) + ","; path += "]"; }
         std::string fin; for (uint64_t v : q.final) fin += std::to_string(v) + ",";
         fprintf(stderr, "[duelserver] rejected expansion: %s | path %s final [%s] depth %zu\n", err.c_str(), path.c_str(), fin.c_str(), ds.path.size()); }
@@ -1517,7 +1550,8 @@ struct Tree {
     std::vector<int> perm(obs.sigs.size(), -1); std::vector<bool> used(n.sigs.size(), false);
     for (size_t i = 0; i < obs.sigs.size(); i++) { for (size_t j = 0; j < n.sigs.size(); j++) if (!used[j] && n.sigs[j] == obs.sigs[i]) { perm[i] = j; used[j] = true; break; } if (perm[i] < 0) return false; }
     SNode m = n; m.responses = obs.cands; m.sigs = obs.sigs; m.raw = obs.raw; m.msg = obs.msg;
-    for (size_t i = 0; i < perm.size(); i++) { m.children[i] = n.children[perm[i]]; m.edge_autos[i] = n.edge_autos[perm[i]]; if (n.has_logits) m.logits[i] = n.logits[perm[i]]; }
+    m.edge_merged.assign(perm.size(), 0);
+    for (size_t i = 0; i < perm.size(); i++) { m.children[i] = n.children[perm[i]]; m.edge_autos[i] = n.edge_autos[perm[i]]; if (perm[i] < (int)n.edge_merged.size()) m.edge_merged[i] = n.edge_merged[perm[i]]; if (n.has_logits) m.logits[i] = n.logits[perm[i]]; }
     n = m; return true;
   }
   int reroot() {
@@ -1683,7 +1717,7 @@ int main(int argc, char** argv) {
         int rt = -1;
         if (g_tree.root >= 0 && g_tree.unconsumed.empty()) {
           SNode& R = g_tree.T[g_tree.root];
-          if (!R.terminal && R.has_key && memcmp(R.key, obs.key, 16) == 0 && R.visits > 0 && g_tree.realign(g_tree.root, obs)) rt = g_tree.root;
+          if (!getenv("YGO_NO_REUSE") && !R.terminal && R.has_key && memcmp(R.key, obs.key, 16) == 0 && R.visits > 0 && g_tree.realign(g_tree.root, obs)) rt = g_tree.root;
         }
         bool keep_tree = rt >= 0;
         if (!keep_tree) {
