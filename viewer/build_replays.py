@@ -1,0 +1,140 @@
+"""Assemble the Goat Replay Theater page: replay records + card images.
+
+Card images come from the YGOPRODeck CDN (small 168x245 JPEGs, ~20 KB),
+fetched once per card into viewer/card_cache/ and embedded as data URIs
+for only the cards that appear in the selected replays, so the page stays
+self-contained (an artifact cannot load external images).
+
+Usage:
+  .venv/bin/python viewer/build_replays.py --out replays/theater.html \
+      replays/a.json "Title A" "note" replays/b.json "Title B" "note" ...
+"""
+import argparse
+import base64
+import gzip
+import json
+import os
+import re
+import sys
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(HERE, "card_cache")
+CDN = "https://images.ygoprodeck.com/images/cards_small/{}.jpg"
+
+
+def fetch(img_id):
+    path = os.path.join(CACHE, f"{img_id}.jpg")
+    if os.path.exists(path) and os.path.getsize(path) > 500:
+        return path
+    os.makedirs(CACHE, exist_ok=True)
+    try:
+        req = urllib.request.Request(CDN.format(img_id),
+                                     headers={"User-Agent": "goat-lab/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = r.read()
+        if len(data) > 500:
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+    except Exception as e:
+        print(f"  no image for {img_id}: {e}", file=sys.stderr)
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--keep", help="existing theater page whose replays are "
+                    "appended after the new items (their images are reused)")
+    ap.add_argument("--keep-max", type=int, default=99,
+                    help="with --keep: carry over at most this many old entries "
+                         "(the page must stay under the 16 MB artifact limit)")
+    ap.add_argument("--from-dir", help="directory of gen<G>_<kind>.json "
+                    "recordings (cloud/record_gens.sh); newest gens first")
+    ap.add_argument("--recent", type=int, default=20,
+                    help="with --from-dir: how many generations to include")
+    ap.add_argument("--gz", action="store_true",
+                    help="embed each game gzip+base64 (about 15x smaller); "
+                         "the page inflates a game when it is selected")
+    ap.add_argument("items", nargs="*", help="path title note, repeated")
+    args = ap.parse_args()
+    if len(args.items) % 3:
+        raise SystemExit("items must be path title note triples")
+    KINDS = {"self": ("self-play", "the generation's net searching both sides"),
+             "script": ("vs script bot", "the generation's net (search) against the scripted agent"),
+             "gs48": ("vs script-prior search", "the net's prior against the script's prior in the same search")}
+    def matchup(d):
+        a, b = [x.replace("_", " ") for x in (d.get("decks") or ["?", "?"])]
+        return f"{a} mirror" if a == b else f"{a} vs {b}"
+    if args.from_dir:
+        files = []
+        for f in os.listdir(args.from_dir):
+            m = re.match(r"gen(\d+)_(self|script|gs48)\.json$", f)
+            if m:
+                files.append((int(m.group(1)), m.group(2), os.path.join(args.from_dir, f)))
+        gens = sorted({g for g, _, _ in files}, reverse=True)[:args.recent]
+        order = {"self": 0, "script": 1, "gs48": 2}
+        for g in gens:
+            for gg, kind, path in sorted(files, key=lambda t: order[t[1]]):
+                if gg != g:
+                    continue
+                with open(path) as fh:
+                    d = json.load(fh)
+                who = "draw" if d.get("winner") in (2, None) else ("net wins" if d["winner"] == 0 else ("opponent wins" if kind != "self" else "player 1 wins"))
+                args.items += [path, f"gen {g} · {KINDS[kind][0]}, {matchup(d)}",
+                               f"{KINDS[kind][1]}; {who} in {d.get('turns')} turns"]
+    replays = []
+    images = {}
+    kept = None
+    if args.keep:
+        with open(args.keep) as f:
+            old = f.read()
+        a = old.index("const DATA = ") + len("const DATA = ")
+        b = old.index("\n", a)
+        kept = json.loads(old[a:b].rstrip(";").replace("<\\/", "</"))
+        for r in kept["replays"]:
+            r.setdefault("key", re.sub(r"[^a-z0-9]+", "_", r["title"].lower()))
+            if args.gz and r.get("data") is not None:
+                r["gz"] = base64.b64encode(gzip.compress(
+                    json.dumps(r.pop("data"), separators=(",", ":")).encode(), 9)).decode()
+    for i in range(0, len(args.items), 3):
+        path, title, note = args.items[i:i + 3]
+        with open(path) as f:
+            d = json.load(f)
+        key = re.sub(r"\.json$", "", os.path.basename(path))
+        entry = dict(title=title, note=note, key=key)
+        if args.gz:
+            entry["gz"] = base64.b64encode(gzip.compress(
+                json.dumps(d, separators=(",", ":")).encode(), 9)).decode()
+        else:
+            entry["data"] = d
+        replays.append(entry)
+        for code, info in d["cards"].items():
+            img_id = info["img"]
+            if img_id in images:
+                continue
+            p = fetch(img_id)
+            if p:
+                with open(p, "rb") as f:
+                    images[img_id] = ("data:image/jpeg;base64,"
+                                      + base64.b64encode(f.read()).decode())
+    if kept:
+        new_titles = {r["title"] for r in replays}
+        replays += [r for r in kept["replays"]
+                    if r["title"] not in new_titles][:args.keep_max]
+        for k, v in kept["images"].items():
+            images.setdefault(k, v)
+    with open(os.path.join(HERE, "replay_template.html")) as f:
+        html = f.read()
+    blob = json.dumps({"replays": replays, "images": images})
+    blob = blob.replace("</", "<\\/")
+    html = html.replace("/*__DATA__*/null", blob)
+    with open(args.out, "w") as f:
+        f.write(html)
+    print(f"wrote {args.out}: {len(replays)} replays, {len(images)} card "
+          f"images, {len(html)//1024} KB")
+
+
+if __name__ == "__main__":
+    main()
