@@ -1,0 +1,1491 @@
+// duelserver: a small native engine child for the search.
+//
+// Holds one ygopro-core duel and answers the parent's commands over a
+// socket: create/replay a duel, advance to the next decision, respond,
+// enumerate candidate responses, fingerprint the state, evaluate the
+// material heuristic, and encode net features. It can clone itself with
+// fork(); the clone connects back to the parent's listener and announces
+// a token (same handoff as ygo/procduel.py, which this replaces for
+// net-guided search). Being ~10 MB instead of a 40 MB Python process, it
+// forks in a fraction of the time, and everything the Python child did in
+// pure Python (board parsing, candidate sampling, feature encoding) is
+// native here.
+//
+// Wire format: every message is [u32 len][u8 tag][payload], little-endian.
+// The Python side is ygo/native.py. The card table, vocabulary and script
+// index arrive once in INIT from Python, so no sqlite dependency here.
+//
+// Behaviour is a port of ygo/duel.py, ygo/messages.py, ygo/state.py and
+// ygo/features.py; deps/test_native.py checks it against them.
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <time.h>
+#include <signal.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "ygopro-core/ocgapi.h"
+
+// ---------------------------------------------------------------- io ------
+static bool read_exact(int fd, void* buf, size_t n) {
+  char* p = (char*)buf;
+  while (n) {
+    ssize_t k = read(fd, p, n);
+    if (k <= 0) return false;
+    p += k; n -= k;
+  }
+  return true;
+}
+static bool write_all(int fd, const void* buf, size_t n) {
+  const char* p = (const char*)buf;
+  while (n) {
+    ssize_t k = write(fd, p, n);
+    if (k <= 0) return false;
+    p += k; n -= k;
+  }
+  return true;
+}
+struct Buf {  // little-endian writer
+  std::vector<uint8_t> d;
+  void u8(uint8_t v) { d.push_back(v); }
+  void i8(int8_t v) { d.push_back((uint8_t)v); }
+  void u16(uint16_t v) { for (int i = 0; i < 2; i++) d.push_back(v >> (8 * i)); }
+  void i16(int16_t v) { u16((uint16_t)v); }
+  void u32(uint32_t v) { for (int i = 0; i < 4; i++) d.push_back(v >> (8 * i)); }
+  void i32(int32_t v) { u32((uint32_t)v); }
+  void u64(uint64_t v) { for (int i = 0; i < 8; i++) d.push_back(v >> (8 * i)); }
+  void f32(float v) { uint32_t u; memcpy(&u, &v, 4); u32(u); }
+  void bytes(const std::vector<uint8_t>& b) { u32(b.size()); d.insert(d.end(), b.begin(), b.end()); }
+  void bytes(const uint8_t* b, size_t n) { u32(n); d.insert(d.end(), b, b + n); }
+  void raw(const uint8_t* b, size_t n) { d.insert(d.end(), b, b + n); }
+};
+struct Rd {  // little-endian reader
+  const uint8_t* p; size_t n, pos = 0;
+  Rd(const uint8_t* p_, size_t n_) : p(p_), n(n_) {}
+  bool ok(size_t k) const { return pos + k <= n; }
+  uint8_t u8() { uint8_t v = p[pos]; pos += 1; return v; }
+  int8_t i8() { return (int8_t)u8(); }
+  uint16_t u16() { uint16_t v = p[pos] | (p[pos + 1] << 8); pos += 2; return v; }
+  uint32_t u32() { uint32_t v = 0; for (int i = 0; i < 4; i++) v |= (uint32_t)p[pos + i] << (8 * i); pos += 4; return v; }
+  int32_t i32() { return (int32_t)u32(); }
+  uint64_t u64() { uint64_t v = 0; for (int i = 0; i < 8; i++) v |= (uint64_t)p[pos + i] << (8 * i); pos += 8; return v; }
+  std::vector<uint8_t> bytes() { uint32_t k = u32(); std::vector<uint8_t> b(p + pos, p + pos + k); pos += k; return b; }
+  std::string str() { auto b = bytes(); return std::string(b.begin(), b.end()); }
+  float f32() { uint32_t u = u32(); float f; memcpy(&f, &u, 4); return f; }
+  std::vector<uint8_t> raw(size_t k) { std::vector<uint8_t> b(p + pos, p + pos + k); pos += k; return b; }
+};
+static bool send_msg(int fd, uint8_t tag, const Buf& b) {
+  uint32_t len = b.d.size() + 1;
+  uint8_t hdr[5] = {(uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24), tag};
+  return write_all(fd, hdr, 5) && (b.d.empty() || write_all(fd, b.d.data(), b.d.size()));
+}
+static bool recv_msg(int fd, uint8_t& tag, std::vector<uint8_t>& payload) {
+  uint8_t hdr[4];
+  if (!read_exact(fd, hdr, 4)) return false;
+  uint32_t len = hdr[0] | (hdr[1] << 8) | (hdr[2] << 16) | ((uint32_t)hdr[3] << 24);
+  if (len < 1) return false;
+  if (!read_exact(fd, &tag, 1)) return false;
+  payload.resize(len - 1);
+  return len == 1 || read_exact(fd, payload.data(), len - 1);
+}
+
+// --------------------------------------------------------- constants -----
+enum : uint8_t {
+  C_INIT = 0, C_NEW_DUEL = 1, C_REPLAY = 2, C_NEXT = 3, C_RESPOND = 4, C_STEP = 5,
+  C_OBSERVE = 6, C_CLONE = 7, C_CLONE_STEP = 8, C_KEY = 9, C_SNAPSHOT = 10, C_INFO = 11,
+  C_PING = 12, C_ADVANCE = 13, C_SEARCH = 14, C_EVAL = 15,
+};
+enum : uint8_t { RP_OK = 0, RP_ERR = 1, RP_HELLO = 2, RP_EVAL = 3 };
+
+static const int MSG_RETRY = 1, MSG_HINT = 2, MSG_WIN = 5, MSG_NEW_TURN = 40, MSG_NEW_PHASE = 41;
+static const int MSG_SELECT_BATTLECMD = 10, MSG_SELECT_IDLECMD = 11, MSG_SELECT_EFFECTYN = 12,
+  MSG_SELECT_YESNO = 13, MSG_SELECT_OPTION = 14, MSG_SELECT_CARD = 15, MSG_SELECT_CHAIN = 16,
+  MSG_SELECT_PLACE = 18, MSG_SELECT_POSITION = 19, MSG_SELECT_TRIBUTE = 20, MSG_SORT_CHAIN = 21,
+  MSG_SELECT_COUNTER = 22, MSG_SELECT_SUM = 23, MSG_SELECT_DISFIELD = 24, MSG_SORT_CARD = 25,
+  MSG_SELECT_UNSELECT_CARD = 26, MSG_ROCK_PAPER_SCISSORS = 132, MSG_ANNOUNCE_RACE = 140,
+  MSG_ANNOUNCE_ATTRIB = 141, MSG_ANNOUNCE_CARD = 142, MSG_ANNOUNCE_NUMBER = 143;
+static bool is_request(int m) {
+  switch (m) {
+    case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 18: case 19: case 20:
+    case 21: case 22: case 23: case 24: case 25: case 26: case 132: case 140: case 141: case 142: case 143:
+      return true;
+    default: return false;
+  }
+}
+static const uint32_t LOC_DECK = 0x01, LOC_HAND = 0x02, LOC_MZONE = 0x04, LOC_SZONE = 0x08,
+  LOC_GRAVE = 0x10, LOC_REMOVED = 0x20, LOC_EXTRA = 0x40;
+static const uint32_t Q_CODE = 0x1, Q_POSITION = 0x2, Q_LEVEL = 0x10, Q_ATTACK = 0x100, Q_DEFENSE = 0x200,
+  Q_END = 0x80000000u;
+static const uint32_t CARD_QUERY_FLAGS = Q_CODE | Q_POSITION | Q_LEVEL | Q_ATTACK | Q_DEFENSE;
+static const uint32_t KEY_QUERY_FLAGS = 0x1 | 0x2 | 0x10 | 0x100 | 0x200 | 0x20000 | 0x80000;
+static const int MAX_CARDS = 160, CARD_COLS = 7, MAX_ACTIONS = 24, ACTION_CARDS = 3;
+enum { ACT_SUMMON, ACT_SPSUMMON, ACT_REPOS, ACT_MSET, ACT_SSET, ACT_ACTIVATE, ACT_TO_BP, ACT_TO_EP,
+  ACT_ATTACK, ACT_CHAIN, ACT_DECLINE, ACT_YES, ACT_NO, ACT_OPTION, ACT_SELECT, ACT_CANCEL, ACT_PLACE,
+  ACT_POSITION, ACT_MISC };
+static const int IDLE_KINDS[9] = {ACT_SUMMON, ACT_SPSUMMON, ACT_REPOS, ACT_MSET, ACT_SSET, ACT_ACTIVATE,
+  ACT_TO_BP, ACT_TO_EP, ACT_MISC};
+static const int BATTLE_KINDS[4] = {ACT_ACTIVATE, ACT_ATTACK, ACT_MISC, ACT_TO_EP};
+
+// ------------------------------------------------------- card data -------
+struct CardRow { uint32_t code, alias, type, level_raw, attribute; uint64_t race; int32_t atk, def; uint64_t setcode; };
+static std::unordered_map<uint32_t, CardRow> g_cards;
+static std::unordered_map<uint32_t, std::vector<uint16_t>> g_setcodes;
+static std::unordered_map<uint32_t, uint16_t> g_vocab;
+static std::unordered_map<std::string, std::string> g_scripts;  // basename -> path
+static std::unordered_map<std::string, std::vector<char>> g_script_mem;
+static std::string g_cache_dir;
+static int g_eval_version = 1;
+
+static void card_reader(void*, uint32_t code, OCG_CardData* d) {
+  auto it = g_cards.find(code);
+  if (it == g_cards.end()) { d->code = 0; return; }
+  const CardRow& r = it->second;
+  d->code = r.code; d->alias = r.alias; d->type = r.type; d->attribute = r.attribute; d->race = r.race;
+  d->attack = r.atk;
+  d->level = r.level_raw & 0xFF; d->lscale = (r.level_raw >> 24) & 0xFF; d->rscale = (r.level_raw >> 16) & 0xFF;
+  if (r.type & 0x4000000) { d->link_marker = (uint32_t)r.def; d->defense = 0; }
+  else { d->link_marker = 0; d->defense = r.def; }
+  auto& sc = g_setcodes[code];
+  if (sc.empty()) {
+    uint64_t s = r.setcode;
+    while (s) { if (s & 0xFFFF) sc.push_back(s & 0xFFFF); s >>= 16; }
+    sc.push_back(0);
+  }
+  d->setcodes = sc.data();
+}
+static void card_reader_done(void*, OCG_CardData*) {}
+static const std::vector<char>* script_bytes(const std::string& name) {
+  std::string base = name;
+  size_t sl = base.rfind('/');
+  if (sl != std::string::npos) base = base.substr(sl + 1);
+  auto mit = g_script_mem.find(base);
+  if (mit != g_script_mem.end()) return &mit->second;
+  auto it = g_scripts.find(base);
+  if (it == g_scripts.end()) return nullptr;
+  std::vector<char> data;
+  std::ifstream c(g_cache_dir + "/" + base + "c", std::ios::binary);
+  if (c) data.assign(std::istreambuf_iterator<char>(c), std::istreambuf_iterator<char>());
+  if (data.empty()) {
+    std::ifstream f(it->second, std::ios::binary);
+    if (!f) return nullptr;
+    data.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+  }
+  return &(g_script_mem[base] = std::move(data));
+}
+static int script_reader(void*, OCG_Duel duel, const char* name) {
+  const std::vector<char>* d = script_bytes(name);
+  if (!d) return 0;
+  return OCG_LoadScript(duel, d->data(), d->size(), name);
+}
+static void log_handler(void*, const char*, int) {}
+
+// ------------------------------------------------------------ duel -------
+struct Card { uint32_t code = 0, position = 0, level = 0; int32_t attack = 0, defense = 0; bool exists = false; };
+struct PlayerState { int32_t lp = 8000; std::vector<Card> mzone, szone, hand, grave, removed, deck, extra; };
+
+struct Duel {
+  OCG_Duel d = nullptr;
+  std::vector<std::vector<uint8_t>> responses;
+  int turn = 0, phase = 0, turn_player = 0; int winner = -1; bool finished = false;
+  std::vector<uint8_t> last_raw; int last_msg = 0; bool has_request = false;
+  uint64_t seed[4]; uint64_t flags; uint32_t lp;
+  std::vector<uint32_t> decks[4];  // main0, extra0, main1, extra1 (shuffled order)
+
+  ~Duel() { if (d) OCG_DestroyDuel(d); }
+  bool create(std::string& err) {
+    OCG_DuelOptions o{};
+    for (int i = 0; i < 4; i++) o.seed[i] = seed[i];
+    o.flags = flags;
+    o.team1 = {lp, 5, 1}; o.team2 = {lp, 5, 1};
+    o.cardReader = card_reader; o.scriptReader = script_reader; o.logHandler = log_handler;
+    o.cardReaderDone = card_reader_done; o.enableUnsafeLibraries = 1;
+    int st = OCG_CreateDuel(&d, &o);
+    if (st != OCG_DUEL_CREATION_SUCCESS) { err = "OCG_CreateDuel failed " + std::to_string(st); return false; }
+    for (const char* nm : {"constant.lua", "utility.lua"}) {
+      const std::vector<char>* b = script_bytes(nm);
+      if (!b || !OCG_LoadScript(d, b->data(), b->size(), nm)) { err = std::string("failed to load ") + nm; return false; }
+    }
+    for (int team = 0; team < 2; team++) {
+      for (uint32_t code : decks[team * 2]) new_card(team, code, LOC_DECK);
+      for (uint32_t code : decks[team * 2 + 1]) new_card(team, code, LOC_EXTRA);
+    }
+    OCG_StartDuel(d);
+    return true;
+  }
+  void new_card(int team, uint32_t code, uint32_t loc) {
+    OCG_NewCardInfo info{}; info.team = team; info.duelist = 0; info.code = code; info.con = team;
+    info.loc = loc; info.seq = 0; info.pos = 0x8;
+    OCG_DuelNewCard(d, &info);
+  }
+  // advance to the next decision; returns false when the duel is over.
+  // err set on MSG_RETRY (the engine rejected our last response).
+  bool next_request(std::string& err) {
+    has_request = false;
+    while (true) {
+      int status = OCG_DuelProcess(d);
+      uint32_t len = 0;
+      const uint8_t* buf = (const uint8_t*)OCG_DuelGetMessage(d, &len);
+      // frames: [u32 size][u8 msg][payload size-1]
+      size_t pos = 0; std::vector<std::pair<int, std::pair<const uint8_t*, size_t>>> frames;
+      while (pos + 4 <= len) {
+        uint32_t sz = buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | ((uint32_t)buf[pos + 3] << 24);
+        pos += 4;
+        if (sz == 0 || pos + sz > len) break;
+        frames.push_back({buf[pos], {buf + pos + 1, sz - 1}});
+        pos += sz;
+      }
+      bool got_request = false;
+      for (size_t i = 0; i < frames.size(); i++) {
+        int m = frames[i].first; const uint8_t* p = frames[i].second.first; size_t n = frames[i].second.second;
+        if (status == OCG_DUEL_STATUS_AWAITING && i + 1 == frames.size() && is_request(m)) {
+          last_raw.assign(p, p + n); last_msg = m; got_request = true;
+        } else if (m == MSG_NEW_TURN) { turn++; turn_player = p[0]; }
+        else if (m == MSG_NEW_PHASE) { phase = p[0] | (p[1] << 8); }
+        else if (m == MSG_WIN) { winner = p[0]; }
+        else if (m == MSG_RETRY) { err = "engine rejected our response (MSG_RETRY)"; return false; }
+      }
+      if (status == OCG_DUEL_STATUS_END || winner >= 0) { finished = true; return false; }
+      if (status == OCG_DUEL_STATUS_AWAITING) {
+        if (!got_request) { err = "awaiting but last frame not a request"; return false; }
+        has_request = true; return true;
+      }
+    }
+  }
+  void respond(const std::vector<uint8_t>& r) { responses.push_back(r); has_request = false; OCG_DuelSetResponse(d, r.data(), r.size()); }
+
+  // ---- queries
+  static void parse_location(const uint8_t* buf, size_t n, std::vector<Card>& out) {
+    size_t pos = 4;
+    while (pos + 2 <= n) {
+      int16_t size = buf[pos] | (buf[pos + 1] << 8);
+      if (size == 0) { out.push_back(Card()); pos += 2; continue; }
+      Card c; c.exists = true;
+      while (pos + 2 <= n) {
+        uint16_t sz = buf[pos] | (buf[pos + 1] << 8); pos += 2;
+        uint32_t flag = buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | ((uint32_t)buf[pos + 3] << 24);
+        size_t off = pos + 4; pos += sz;
+        if (flag == Q_END) break;
+        uint32_t v = buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | ((uint32_t)buf[off + 3] << 24);
+        if (flag == Q_CODE) c.code = v; else if (flag == Q_POSITION) c.position = v;
+        else if (flag == Q_LEVEL) c.level = v; else if (flag == Q_ATTACK) c.attack = (int32_t)v;
+        else if (flag == Q_DEFENSE) c.defense = (int32_t)v;
+      }
+      out.push_back(c);
+    }
+  }
+  void query_location(int player, uint32_t loc, uint32_t flags, std::vector<Card>& out) {
+    OCG_QueryInfo q{}; q.flags = flags; q.con = player; q.loc = loc; q.seq = 0; q.overlay_seq = 0;
+    uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryLocation(d, &len, &q);
+    if (buf && len) parse_location(buf, len, out);
+  }
+  void snapshot(PlayerState ps[2]) {
+    uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryField(d, &len);
+    size_t pos = 4;
+    for (int p = 0; p < 2; p++) {
+      ps[p] = PlayerState();
+      ps[p].lp = (int32_t)(buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | ((uint32_t)buf[pos + 3] << 24));
+      pos += 4;
+      for (int i = 0; i < 15; i++) { uint8_t ex = buf[pos]; pos += 1; if (ex) pos += 5; }
+      pos += 24;
+    }
+    for (int p = 0; p < 2; p++) {
+      query_location(p, LOC_MZONE, CARD_QUERY_FLAGS, ps[p].mzone);
+      query_location(p, LOC_SZONE, CARD_QUERY_FLAGS, ps[p].szone);
+      query_location(p, LOC_HAND, CARD_QUERY_FLAGS, ps[p].hand);
+      query_location(p, LOC_GRAVE, CARD_QUERY_FLAGS, ps[p].grave);
+      query_location(p, LOC_REMOVED, CARD_QUERY_FLAGS, ps[p].removed);
+      query_location(p, LOC_DECK, CARD_QUERY_FLAGS, ps[p].deck);
+      query_location(p, LOC_EXTRA, CARD_QUERY_FLAGS, ps[p].extra);
+    }
+  }
+  // 128-bit fingerprint (two independent FNV-1a streams over the same bytes)
+  void state_key(uint8_t out[16]) {
+    uint64_t h1 = 1469598103934665603ULL, h2 = 0x9E3779B97F4A7C15ULL;
+    auto mix = [&](const uint8_t* p, size_t n) {
+      for (size_t i = 0; i < n; i++) { h1 = (h1 ^ p[i]) * 1099511628211ULL; h2 = (h2 ^ p[i]) * 0xC2B2AE3D27D4EB4FULL; h2 ^= h2 >> 29; }
+    };
+    uint8_t hdr[4] = {(uint8_t)(turn & 0xFF), (uint8_t)((phase >> 8) & 0xFF), (uint8_t)(phase & 0xFF), (uint8_t)turn_player};
+    mix(hdr, 4);
+    mix(last_raw.data(), last_raw.size());
+    uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryField(d, &len);
+    if (buf && len) mix(buf, len);
+    for (int p = 0; p < 2; p++)
+      for (uint32_t loc : {0x01u, 0x02u, 0x04u, 0x08u, 0x10u, 0x20u, 0x40u}) {
+        OCG_QueryInfo q{}; q.flags = KEY_QUERY_FLAGS; q.con = p; q.loc = loc;
+        uint32_t l2 = 0; const uint8_t* b2 = (const uint8_t*)OCG_DuelQueryLocation(d, &l2, &q);
+        if (b2 && l2) mix(b2, l2);
+      }
+    memcpy(out, &h1, 8); memcpy(out + 8, &h2, 8);
+  }
+};
+
+// ------------------------------------------------------- heuristic -------
+static double monster_value(const Card& c, int version) {
+  bool face_up = c.position & 0x5;
+  if (version >= 4) {
+    // v4: a token is worth a quarter of a card; real monsters keep v3
+    auto it = g_cards.find(c.code);
+    bool token = it != g_cards.end() && (it->second.type & 0x4000);
+    if (token) return 0.25 * monster_value(c, 3);
+  }
+  if (version >= 3) {
+    int stat = std::max((c.position & 0x3) ? c.attack : c.defense, 0);
+    if (!face_up) return 1.0 + stat / 6000.0;
+    return 1.0 + stat / 3000.0;
+  }
+  int stat = std::max(std::max(c.attack, c.defense), 0);
+  if (version >= 2 && !face_up) return 1.0 + stat / 6000.0;
+  return 1.0 + stat / 3000.0;
+}
+static const int EXPOSURE_FLOOR = 1800;  // v5: the opponent at least summons a beater next turn (mirrors ygo.state)
+static double exposure(const PlayerState& mine, const PlayerState& theirs, int floor) {
+  int opp_atk = 0; long opp_total = 0; bool any_mine = false;
+  for (const Card& c : theirs.mzone) if (c.exists && (c.position & 0x3)) { opp_atk = std::max(opp_atk, c.attack); opp_total += std::max(c.attack, 0); }
+  opp_atk = std::max(opp_atk, floor); opp_total = std::max(opp_total, (long)floor);
+  for (const Card& c : mine.mzone) if (c.exists) any_mine = true;
+  if (!any_mine) return std::min<long>(opp_total, mine.lp) / 8000.0;
+  long exp = 0;
+  for (const Card& c : mine.mzone) if (c.exists && (c.position & 0x3)) exp += std::max(0, opp_atk - std::max(c.attack, 0));
+  return std::min<long>(exp, mine.lp) / 8000.0;
+}
+static double heuristic_eval(const PlayerState ps[2], int me, int version) {
+  double card_w, szone_w, lp_w;
+  if (version >= 6) { card_w = 0.10; szone_w = 0.7; lp_w = 0.5; }  // v6: a card ~ 1600 LP (mirrors ygo.state)
+  else if (version >= 3) { card_w = 0.05; szone_w = 0.7; lp_w = 0.5; }
+  else { card_w = version < 2 ? 0.05 : 0.08; szone_w = version < 2 ? 0.7 : 0.9; lp_w = version < 2 ? 0.5 : 0.4; }
+  double score = 0.0;
+  for (int pid = 0; pid < 2; pid++) {
+    double sign = pid == me ? 1.0 : -1.0;
+    double material = 0.0;
+    for (const Card& c : ps[pid].mzone) if (c.exists) material += monster_value(c, version);
+    int sz = 0; for (const Card& c : ps[pid].szone) if (c.exists) sz++;
+    material += szone_w * sz;
+    material += 1.0 * ps[pid].hand.size();
+    score += sign * (material * card_w + (ps[pid].lp / 8000.0) * lp_w);
+    if ((int)ps[pid].deck.size() < 8) score -= sign * (8 - (int)ps[pid].deck.size()) * 0.03;
+    if (version >= 3) score -= sign * 0.5 * lp_w * exposure(ps[pid], ps[1 - pid], version >= 5 ? EXPOSURE_FLOOR : 0);
+  }
+  return score;
+}
+
+// ------------------------------------------------ request parsing --------
+struct Entry { uint32_t code = 0; uint8_t con = 0, loc = 0; uint32_t seq = 0, pos = 0; uint64_t desc = 0; uint8_t mode = 0; uint32_t extra = 0; };
+struct Request {
+  int msg = 0, player = 0;
+  // idle/battle lists
+  std::vector<Entry> lists[6];  // idle: summon, sp, repos, mset, sset, act ; battle: act, atk
+  bool to_bp = false, to_ep = false, to_m2 = false;
+  // generic
+  bool cancelable = false, forced = false, finishable = false, overshoot = false, wide = false;
+  uint32_t mn = 0, mx = 0, count = 0, flag = 0, acc = 0, code = 0, positions = 0;
+  uint64_t available = 0; uint32_t timing = 0;
+  std::vector<Entry> cards, must, sel, unsel;
+  std::vector<uint64_t> options;  // option descs / announce values
+  Entry card; bool has_card = false;
+};
+static void read_list(Rd& r, int seq_width, bool desc, int extra, std::vector<Entry>& out) {
+  uint32_t n = r.u32();
+  for (uint32_t i = 0; i < n; i++) {
+    Entry e; e.code = r.u32(); e.con = r.u8(); e.loc = r.u8();
+    e.seq = seq_width == 4 ? r.u32() : r.u8();
+    if (desc) { e.desc = r.u64(); e.mode = r.u8(); }
+    if (extra == 1) e.extra = r.u8(); else if (extra == 2) e.extra = r.u16();
+    out.push_back(e);
+  }
+}
+static void read_loc_list(Rd& r, bool extra_u32, std::vector<Entry>& out) {
+  uint32_t n = r.u32();
+  for (uint32_t i = 0; i < n; i++) {
+    Entry e; e.code = r.u32(); e.con = r.u8(); e.loc = r.u8(); e.seq = r.u32(); e.pos = r.u32();
+    if (extra_u32) e.extra = r.u32();
+    out.push_back(e);
+  }
+}
+static bool parse_request(int msg, const std::vector<uint8_t>& raw, Request& q, std::string& err) {
+  Rd r(raw.data(), raw.size());
+  q = Request(); q.msg = msg;
+  switch (msg) {
+    case MSG_SELECT_BATTLECMD:
+      q.player = r.u8(); read_list(r, 4, true, 0, q.lists[0]); read_list(r, 1, false, 1, q.lists[1]);
+      q.to_m2 = r.u8(); q.to_ep = r.u8(); return true;
+    case MSG_SELECT_IDLECMD:
+      q.player = r.u8();
+      read_list(r, 4, false, 0, q.lists[0]); read_list(r, 4, false, 0, q.lists[1]); read_list(r, 1, false, 0, q.lists[2]);
+      read_list(r, 4, false, 0, q.lists[3]); read_list(r, 4, false, 0, q.lists[4]); read_list(r, 4, true, 0, q.lists[5]);
+      q.to_bp = r.u8(); q.to_ep = r.u8(); r.u8(); return true;
+    case MSG_SELECT_EFFECTYN:
+      q.player = r.u8(); q.card.code = r.u32(); q.card.con = r.u8(); q.card.loc = r.u8(); q.card.seq = r.u32();
+      q.card.pos = r.u32(); q.options.push_back(r.u64()); q.has_card = true; return true;
+    case MSG_SELECT_YESNO: q.player = r.u8(); q.options.push_back(r.u64()); return true;
+    case MSG_SELECT_OPTION: { q.player = r.u8(); int n = r.u8(); for (int i = 0; i < n; i++) q.options.push_back(r.u64()); return true; }
+    case MSG_SELECT_CARD:
+      q.player = r.u8(); q.cancelable = r.u8(); q.mn = r.u32(); q.mx = r.u32(); read_loc_list(r, false, q.cards); return true;
+    case MSG_SELECT_CHAIN: {
+      q.player = r.u8(); r.u8(); q.forced = r.u8(); q.timing = r.u32(); q.timing |= r.u32();
+      uint32_t n = r.u32();
+      for (uint32_t i = 0; i < n; i++) { Entry e; e.code = r.u32(); e.con = r.u8(); e.loc = r.u8(); e.seq = r.u32(); e.pos = r.u32(); e.desc = r.u64(); e.mode = r.u8(); q.cards.push_back(e); }
+      return true; }
+    case MSG_SELECT_PLACE: case MSG_SELECT_DISFIELD:
+      q.player = r.u8(); q.count = r.u8(); q.flag = r.u32(); return true;
+    case MSG_SELECT_POSITION: q.player = r.u8(); q.code = r.u32(); q.positions = r.u8(); return true;
+    case MSG_SELECT_TRIBUTE:
+      q.player = r.u8(); q.cancelable = r.u8(); q.mn = r.u32(); q.mx = r.u32(); read_list(r, 4, false, 1, q.cards); return true;
+    case MSG_SORT_CARD: case MSG_SORT_CHAIN: {
+      q.player = r.u8(); uint32_t n = r.u32();
+      for (uint32_t i = 0; i < n; i++) { Entry e; e.code = r.u32(); e.con = r.u8(); e.loc = r.u32(); e.seq = r.u32(); q.cards.push_back(e); }
+      return true; }
+    case MSG_SELECT_COUNTER:
+      q.player = r.u8(); q.code = r.u16(); q.count = r.u16(); read_list(r, 1, false, 2, q.cards); return true;
+    case MSG_SELECT_SUM:
+      q.player = r.u8(); q.overshoot = r.u8(); q.acc = r.u32(); q.mn = r.u32(); q.mx = r.u32();
+      read_loc_list(r, true, q.must); read_loc_list(r, true, q.cards); return true;
+    case MSG_SELECT_UNSELECT_CARD:
+      q.player = r.u8(); q.finishable = r.u8(); q.cancelable = r.u8(); q.mn = r.u32(); q.mx = r.u32();
+      read_loc_list(r, false, q.sel); read_loc_list(r, false, q.unsel); return true;
+    case MSG_ANNOUNCE_RACE: q.player = r.u8(); q.count = r.u8(); q.available = r.u64(); q.wide = true; return true;
+    case MSG_ANNOUNCE_ATTRIB: q.player = r.u8(); q.count = r.u8(); q.available = r.u32(); q.wide = false; return true;
+    case MSG_ANNOUNCE_CARD: { q.player = r.u8(); int n = r.u8(); for (int i = 0; i < n; i++) q.options.push_back(r.u64()); return true; }
+    case MSG_ANNOUNCE_NUMBER: { q.player = r.u8(); int n = r.u8(); for (int i = 0; i < n; i++) q.options.push_back(r.u64()); return true; }
+    case MSG_ROCK_PAPER_SCISSORS: q.player = r.u8(); return true;
+    default: err = "unhandled request msg " + std::to_string(msg); return false;
+  }
+}
+
+// --------------------------------------------- candidate responses -------
+typedef std::vector<uint8_t> Resp;
+static Resp pack_i32(int32_t v) { Resp r(4); memcpy(r.data(), &v, 4); return r; }
+static Resp pack_indices(const std::vector<uint32_t>& idx) {
+  Buf b; b.i32(0); b.u32(idx.size()); for (uint32_t i : idx) b.u32(i); return b.d;
+}
+// SelectSum solutions (port of messages.SelectSum.solutions)
+static void sum_values(const Entry& e, std::vector<uint32_t>& out) {
+  uint32_t o1 = e.extra & 0xFFFF, o2 = e.extra >> 16;
+  out = {o1}; if (o2) out.push_back(o2);
+}
+static bool sum_check(const std::vector<std::vector<uint32_t>>& opts, size_t i, uint32_t acc) {
+  if (acc == 0 || i == opts.size()) return false;
+  if (i + 1 == opts.size()) return std::find(opts[i].begin(), opts[i].end(), acc) != opts[i].end();
+  for (uint32_t v : opts[i]) if (acc > v && sum_check(opts, i + 1, acc - v)) return true;
+  return false;
+}
+static void sum_solutions(const Request& q, size_t limit, std::vector<std::vector<uint32_t>>& results) {
+  std::vector<std::vector<uint32_t>> base, vals;
+  for (const Entry& e : q.must) { std::vector<uint32_t> v; sum_values(e, v); base.push_back(v); }
+  for (const Entry& e : q.cards) { std::vector<uint32_t> v; sum_values(e, v); vals.push_back(v); }
+  size_t n = vals.size();
+  auto ok = [&](const std::vector<uint32_t>& chosen) {
+    std::vector<std::vector<uint32_t>> opts = base;
+    for (uint32_t i : chosen) opts.push_back(vals[i]);
+    if (q.overshoot) {
+      if (opts.empty()) return false;
+      uint64_t smin = 0, smax = 0; uint32_t mmin = UINT32_MAX;
+      for (auto& o : opts) { uint32_t mn = *std::min_element(o.begin(), o.end()), mx = *std::max_element(o.begin(), o.end()); smin += mn; smax += mx; mmin = std::min(mmin, mn); }
+      return smax >= q.acc && smin - mmin < q.acc;
+    }
+    return !opts.empty() && sum_check(opts, 0, q.acc);
+  };
+  size_t lo = q.overshoot ? 0 : q.mn, hi = q.overshoot ? n : std::min<size_t>(q.mx, n);
+  for (size_t k = lo; k <= hi; k++) {
+    // combinations of n choose k
+    if (k > n) break;
+    std::vector<uint32_t> idx(k); for (size_t i = 0; i < k; i++) idx[i] = i;
+    while (true) {
+      if (ok(idx)) { results.push_back(idx); if (limit && results.size() >= limit) return; }
+      int i = (int)k - 1;
+      while (i >= 0 && idx[i] == n - k + i) i--;
+      if (i < 0) break;
+      idx[i]++;
+      for (size_t j = i + 1; j < k; j++) idx[j] = idx[j - 1] + 1;
+    }
+  }
+}
+static bool has_options(const Request& q) { return q.msg == MSG_SELECT_BATTLECMD || q.msg == MSG_SELECT_IDLECMD; }
+static void enumerate_options(const Request& q, std::vector<Resp>& out) {
+  if (q.msg == MSG_SELECT_BATTLECMD) {
+    for (size_t i = 0; i < q.lists[0].size(); i++) out.push_back(pack_i32(0 | (i << 16)));
+    for (size_t i = 0; i < q.lists[1].size(); i++) out.push_back(pack_i32(1 | (i << 16)));
+    if (q.to_m2) out.push_back(pack_i32(2)); if (q.to_ep) out.push_back(pack_i32(3));
+  } else {
+    for (int t = 0; t < 6; t++) for (size_t i = 0; i < q.lists[t].size(); i++) out.push_back(pack_i32(t | (i << 16)));
+    if (q.to_bp) out.push_back(pack_i32(6)); if (q.to_ep) out.push_back(pack_i32(7));
+  }
+}
+static void free_places(const Request& q, std::vector<std::array<uint8_t, 3>>& places) {
+  for (int side = 0; side < 2; side++) {
+    int player = side == 0 ? q.player : 1 - q.player; int base = side * 16;
+    for (int seq = 0; seq < 7; seq++) if (!((q.flag >> (base + seq)) & 1)) places.push_back({(uint8_t)player, (uint8_t)LOC_MZONE, (uint8_t)seq});
+    for (int seq = 0; seq < 8; seq++) if (!((q.flag >> (base + 8 + seq)) & 1)) places.push_back({(uint8_t)player, (uint8_t)LOC_SZONE, (uint8_t)seq});
+  }
+}
+static bool sample_response(const Request& q, std::mt19937_64& rng, Resp& out, std::string& err) {
+  auto rnd = [&](uint64_t n) { return n ? (uint64_t)(rng() % n) : 0; };
+  switch (q.msg) {
+    case MSG_SELECT_EFFECTYN: case MSG_SELECT_YESNO: out = pack_i32(rnd(2)); return true;
+    case MSG_SELECT_OPTION: out = pack_i32(rnd(q.options.size())); return true;
+    case MSG_SELECT_CARD: {
+      size_t n = q.cards.size(); size_t lo = std::min<size_t>(q.mn, n), hi = std::min<size_t>(q.mx, n);
+      size_t k = hi >= lo ? lo + rnd(hi - lo + 1) : lo; k = std::max<size_t>(k, 1); k = std::min(k, n);
+      std::vector<uint32_t> idx(n); for (size_t i = 0; i < n; i++) idx[i] = i;
+      std::shuffle(idx.begin(), idx.end(), rng); idx.resize(k); out = pack_indices(idx); return true; }
+    case MSG_SELECT_CHAIN: {
+      if (q.forced) { out = pack_i32(rnd(q.cards.size())); return true; }
+      uint64_t k = rnd(q.cards.size() + 1); out = pack_i32(k == 0 ? -1 : (int32_t)(k - 1)); return true; }
+    case MSG_SELECT_PLACE: case MSG_SELECT_DISFIELD: {
+      std::vector<std::array<uint8_t, 3>> places; free_places(q, places);
+      std::shuffle(places.begin(), places.end(), rng);
+      size_t k = std::min<size_t>(q.count, places.size());
+      Buf b; for (size_t i = 0; i < k; i++) { b.u8(places[i][0]); b.u8(places[i][1]); b.u8(places[i][2]); }
+      out = b.d; return true; }
+    case MSG_SELECT_POSITION: {
+      std::vector<int> opts; for (int p : {1, 2, 4, 8}) if (q.positions & p) opts.push_back(p);
+      if (opts.empty()) { err = "no position"; return false; }
+      out = pack_i32(opts[rnd(opts.size())]); return true; }
+    case MSG_SELECT_TRIBUTE: {
+      std::vector<uint32_t> idx(q.cards.size()); for (size_t i = 0; i < idx.size(); i++) idx[i] = i;
+      std::shuffle(idx.begin(), idx.end(), rng);
+      std::vector<uint32_t> chosen; uint32_t total = 0;
+      for (uint32_t i : idx) { if (total >= q.mn || chosen.size() >= q.mx) break; chosen.push_back(i); total += q.cards[i].extra; }
+      out = pack_indices(chosen); return true; }
+    case MSG_SORT_CARD: case MSG_SORT_CHAIN: out = {0xFF}; return true;
+    case MSG_SELECT_COUNTER: {
+      int need = q.count; Buf b;
+      for (size_t i = 0; i < q.cards.size(); i++) {
+        int remaining = 0; for (size_t j = i + 1; j < q.cards.size(); j++) remaining += q.cards[j].extra;
+        int lo = std::max(0, need - remaining), hi = std::min<int>(q.cards[i].extra, need);
+        int take = hi >= lo ? lo + (int)rnd(hi - lo + 1) : lo;
+        b.i16(take); need -= take;
+      }
+      out = b.d; return true; }
+    case MSG_SELECT_SUM: {
+      std::vector<std::vector<uint32_t>> sols; sum_solutions(q, 64, sols);
+      if (sols.empty()) { err = "SelectSum: no solution"; return false; }
+      out = pack_indices(sols[rnd(sols.size())]); return true; }
+    case MSG_SELECT_UNSELECT_CARD: {
+      // never offer "unselect" (it only lets the search toggle forever);
+      // fall back to it only when nothing is selectable and finish is not allowed
+      size_t nsel = q.sel.size();
+      size_t total = nsel + (q.finishable ? 1 : 0);
+      if (total == 0) total = q.unsel.size();
+      size_t k = rnd(total);
+      if (q.finishable && k == nsel) out = pack_i32(-1);
+      else { Buf b; b.i32(1); b.i32(k); out = b.d; }
+      return true; }
+    case MSG_ANNOUNCE_RACE: case MSG_ANNOUNCE_ATTRIB: {
+      std::vector<int> avail; for (int b = 0; b < 64; b++) if ((q.available >> b) & 1) avail.push_back(b);
+      std::shuffle(avail.begin(), avail.end(), rng);
+      uint64_t bits = 0; for (size_t i = 0; i < std::min<size_t>(q.count, avail.size()); i++) bits |= 1ULL << avail[i];
+      Buf b; if (q.wide) b.u64(bits); else b.u32(bits); out = b.d; return true; }
+    case MSG_ANNOUNCE_NUMBER: out = pack_i32(rnd(q.options.size())); return true;
+    case MSG_ROCK_PAPER_SCISSORS: out = pack_i32(1 + rnd(3)); return true;
+    case MSG_ANNOUNCE_CARD: err = "AnnounceCard unsupported"; return false;
+    default: err = "cannot sample msg " + std::to_string(q.msg); return false;
+  }
+}
+static bool g_chain_gate = true;
+static const uint32_t CHAIN_TIMINGS = 0x40 | 0x80 | 0x100 | 0x1000 | 0x20 | 0x4;
+static int chain_links(OCG_Duel d) {
+  uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryField(d, &len);
+  if (!buf || !len) return 0;
+  size_t pos = 4;
+  for (int p = 0; p < 2; p++) { pos += 4; for (int i = 0; i < 15; i++) { uint8_t ex = buf[pos]; pos += 1; if (ex) pos += 5; } pos += 24; }
+  if (pos + 4 > len) return 0;
+  return (int)(buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | ((uint32_t)buf[pos + 3] << 24));
+}
+// ---- interchangeable candidates: merge by what the response does -----
+static bool g_dedup = true, g_set_spells = false;
+static inline int32_t rd_i32(const Resp& r, size_t off) { int32_t v = 0; if (off + 4 <= r.size()) memcpy(&v, r.data() + off, 4); return v; }
+static inline uint32_t rd_u32(const Resp& r, size_t off) { uint32_t v = 0; if (off + 4 <= r.size()) memcpy(&v, r.data() + off, 4); return v; }
+static bool is_normal_spell(uint32_t code) {
+  auto it = g_cards.find(code); if (it == g_cards.end()) return false;
+  uint32_t t = it->second.type; return (t & 0x2) && !(t & 0xF0080);
+}
+static void mzone_positions(OCG_Duel d, std::vector<Card> mz[2]) {
+  for (int p = 0; p < 2; p++) {
+    OCG_QueryInfo q{}; q.flags = 0x1 | 0x2; q.con = p; q.loc = LOC_MZONE; q.seq = 0; q.overlay_seq = 0;
+    uint32_t len = 0; const uint8_t* buf = (const uint8_t*)OCG_DuelQueryLocation(d, &len, &q);
+    mz[p].clear(); if (buf && len) Duel::parse_location(buf, len, mz[p]);
+  }
+}
+static inline uint32_t canon(uint32_t code) { auto it = g_cards.find(code); return (it != g_cards.end() && it->second.alias) ? it->second.alias : code; }
+typedef std::vector<uint64_t> CandKey;
+// mirrors ygo.duel.candidate_signature: zone index dropped, position kept
+static CandKey cand_key(const Request& q, const Resp& r, const std::vector<Card>* mz) {
+  CandKey k; k.push_back(q.msg);
+  switch (q.msg) {
+    case MSG_SELECT_IDLECMD: {
+      int32_t v = rd_i32(r, 0); int t = v & 0xFFFF, s = v >> 16; k.push_back(t);
+      if (t >= 6 || s < 0 || s >= (int)q.lists[t].size()) return k;
+      const Entry& e = q.lists[t][s];
+      if (t == 2) {
+        bool known = mz && e.con < 2 && e.seq < mz[e.con].size() && mz[e.con][e.seq].exists;
+        if (!known) { k.push_back(canon(e.code)); k.push_back(e.con); k.push_back(e.seq); return k; }
+        k.push_back(canon(e.code)); k.push_back(mz[e.con][e.seq].position); return k;
+      }
+      k.push_back(canon(e.code)); k.push_back(e.loc); if (t == 5) k.push_back(e.desc); return k; }
+    case MSG_SELECT_BATTLECMD: {
+      int32_t v = rd_i32(r, 0); int t = v & 0xFFFF, s = v >> 16; k.push_back(t);
+      if (t == 0 && s < (int)q.lists[0].size()) { k.push_back(canon(q.lists[0][s].code)); k.push_back(q.lists[0][s].desc); }
+      else if (t == 1 && s < (int)q.lists[1].size()) { k.push_back(canon(q.lists[1][s].code)); k.push_back(q.lists[1][s].extra); }
+      return k; }
+    case MSG_SELECT_CHAIN: {
+      int32_t v = rd_i32(r, 0); if (v < 0 || v >= (int)q.cards.size()) { k.push_back(0xFFFFFFFFull); return k; }
+      const Entry& e = q.cards[v]; k.push_back(canon(e.code)); k.push_back(e.con); k.push_back(e.loc); k.push_back(e.desc); return k; }
+    case MSG_SELECT_CARD: case MSG_SELECT_TRIBUTE: case MSG_SELECT_SUM: {
+      if (rd_i32(r, 0) == -1) { k.push_back(0xFFFFFFFEull); return k; }
+      uint32_t n = rd_u32(r, 4); std::vector<std::array<uint64_t, 5>> sel;
+      for (uint32_t i = 0; i < n; i++) { uint32_t idx = rd_u32(r, 8 + 4 * i); if (idx < q.cards.size()) { const Entry& e = q.cards[idx]; sel.push_back({canon(e.code), e.con, e.loc, e.pos, e.extra}); } }
+      std::sort(sel.begin(), sel.end());
+      for (auto& a : sel) for (uint64_t x : a) k.push_back(x);
+      return k; }
+    case MSG_SELECT_UNSELECT_CARD: {
+      if (r.size() == 4) { k.push_back(1); return k; }
+      int32_t i = rd_i32(r, 4); size_t ns = q.sel.size();
+      if (i < 0 || i >= (int)(ns + q.unsel.size())) { for (uint8_t b : r) k.push_back(b); return k; }
+      const Entry& e = (size_t)i < ns ? q.sel[i] : q.unsel[i - ns];
+      k.push_back((size_t)i >= ns); k.push_back(canon(e.code)); k.push_back(e.con); k.push_back(e.loc); k.push_back(e.pos); return k; }
+    default: for (uint8_t b : r) k.push_back(b); return k;
+  }
+}
+static void dedupe_candidates(const Request& q, std::vector<Resp>& out, OCG_Duel d) {
+  if (!g_set_spells && q.msg == MSG_SELECT_IDLECMD && !q.lists[4].empty()) {
+    std::vector<Resp> keep;
+    for (const Resp& r : out) { int32_t v = rd_i32(r, 0); int t = v & 0xFFFF, s = v >> 16;
+      if (t == 4 && s < (int)q.lists[4].size() && is_normal_spell(q.lists[4][s].code)) continue; keep.push_back(r); }
+    if (!keep.empty()) out.swap(keep);
+  }
+  if (!g_dedup) return;
+  if (!has_options(q)) std::sort(out.begin(), out.end());  // canonical order for sampled prompts (mirrors ygo.duel)
+  std::vector<Card> mz[2]; const std::vector<Card>* mzp = nullptr;
+  if (q.msg == MSG_SELECT_IDLECMD && !q.lists[2].empty()) { mzone_positions(d, mz); mzp = mz; }
+  std::vector<CandKey> seen; std::vector<Resp> keep;
+  for (const Resp& r : out) { CandKey k = cand_key(q, r, mzp); if (std::find(seen.begin(), seen.end(), k) != seen.end()) continue; seen.push_back(k); keep.push_back(r); }
+  out.swap(keep);
+}
+static bool candidate_responses(const Request& q, std::mt19937_64& rng, int cap, std::vector<Resp>& out, std::string& err, OCG_Duel d) {
+  if (g_chain_gate && q.msg == MSG_SELECT_CHAIN && !q.forced && !q.cards.empty()
+      && !(q.timing & CHAIN_TIMINGS) && chain_links(d) == 0) {
+    out.push_back(pack_i32(-1)); return true;   // auto-pass: gate closed
+  }
+  if (g_chain_gate && (q.msg == MSG_SELECT_PLACE || q.msg == MSG_SELECT_DISFIELD) && q.count == 1) {
+    std::vector<std::array<uint8_t, 3>> places; free_places(q, places);
+    if (!places.empty()) { Buf b; b.u8(places[0][0]); b.u8(places[0][1]); b.u8(places[0][2]); out.push_back(b.d); return true; }
+  }
+  if (has_options(q)) { enumerate_options(q, out); dedupe_candidates(q, out, d); return true; }
+  for (int t = 0; t < cap * 4 && (int)out.size() < cap; t++) {
+    Resp r; if (!sample_response(q, rng, r, err)) return false;
+    if (std::find(out.begin(), out.end(), r) == out.end()) out.push_back(r);
+  }
+  dedupe_candidates(q, out, d);
+  return true;
+}
+
+// ----------------------------------------------------- features ----------
+static inline int16_t vocab_idx(uint32_t code) { auto it = g_vocab.find(code); return it == g_vocab.end() ? 0 : it->second; }
+static inline int stat_bucket(int v) { return v < 0 ? 0 : std::min(v / 100, 45) + 1; }
+static void encode_state(const Duel& d, const PlayerState ps[2], int player, Buf& b) {
+  int16_t cards[MAX_CARDS][CARD_COLS]; memset(cards, 0, sizeof(cards));
+  int row = 0;
+  for (int k = 0; k < 2; k++) {
+    int pid = k == 0 ? player : 1 - player; int rel = k;
+    const std::vector<Card>* zones[6] = {&ps[pid].mzone, &ps[pid].szone, &ps[pid].hand, &ps[pid].grave, &ps[pid].removed, &ps[pid].extra};
+    for (int z = 0; z < 6; z++) for (const Card& c : *zones[z]) {
+      if (!c.exists || row >= MAX_CARDS) continue;
+      cards[row][0] = vocab_idx(c.code); cards[row][1] = z + 1; cards[row][2] = rel; cards[row][3] = c.position & 0xF;
+      cards[row][4] = std::min<uint32_t>(c.level, 12); cards[row][5] = stat_bucket(c.attack); cards[row][6] = stat_bucket(c.defense);
+      row++;
+    }
+  }
+  b.raw((const uint8_t*)cards, sizeof(cards));
+  const PlayerState& me = ps[player]; const PlayerState& opp = ps[1 - player];
+  auto cnt = [](const std::vector<Card>& v) { int n = 0; for (const Card& c : v) if (c.exists) n++; return n; };
+  float g[16] = {me.lp / 8000.0f, opp.lp / 8000.0f, me.hand.size() / 10.0f, opp.hand.size() / 10.0f,
+    me.deck.size() / 40.0f, opp.deck.size() / 40.0f, me.grave.size() / 40.0f, opp.grave.size() / 40.0f,
+    cnt(me.mzone) / 5.0f, cnt(opp.mzone) / 5.0f, std::min(d.turn, 30) / 30.0f, d.turn_player == player ? 1.0f : 0.0f,
+    (d.phase & 0x4) ? 1.0f : 0.0f, (d.phase & 0x98) ? 1.0f : 0.0f, (d.phase & 0x100) ? 1.0f : 0.0f, (d.phase & 0x200) ? 1.0f : 0.0f};
+  for (float v : g) b.f32(v);
+}
+static int32_t le_i32(const Resp& r, size_t off = 0) { int32_t v = 0; memcpy(&v, r.data() + off, std::min<size_t>(4, r.size() - off)); return v; }
+static void encode_actions(const Request& q, const std::vector<Resp>& resps, Buf& b) {
+  for (const Resp& resp : resps) {
+    int kind = ACT_MISC, extra = 0; std::vector<uint32_t> codes;
+    int32_t t;
+    switch (q.msg) {
+      case MSG_SELECT_IDLECMD: {
+        t = le_i32(resp); int s = t >> 16; t &= 0xFFFF; kind = t < 9 ? IDLE_KINDS[t] : ACT_MISC;
+        if (t < 6 && s < (int)q.lists[t].size()) codes.push_back(q.lists[t][s].code); break; }
+      case MSG_SELECT_BATTLECMD: {
+        t = le_i32(resp); int s = t >> 16; t &= 0xFFFF; kind = t < 4 ? BATTLE_KINDS[t] : ACT_MISC;
+        if (t < 2 && s < (int)q.lists[t].size()) codes.push_back(q.lists[t][s].code); break; }
+      case MSG_SELECT_CHAIN: {
+        int32_t idx = le_i32(resp);
+        if (idx < 0) kind = ACT_DECLINE; else { kind = ACT_CHAIN; if (idx < (int)q.cards.size()) codes.push_back(q.cards[idx].code); }
+        break; }
+      case MSG_SELECT_EFFECTYN: case MSG_SELECT_YESNO:
+        kind = le_i32(resp) ? ACT_YES : ACT_NO; if (q.has_card) codes.push_back(q.card.code); break;
+      case MSG_SELECT_OPTION: kind = ACT_OPTION; extra = le_i32(resp); break;
+      case MSG_SELECT_CARD: case MSG_SELECT_TRIBUTE: case MSG_SELECT_SUM: {
+        if (resp.size() >= 4 && le_i32(resp) == -1) kind = ACT_CANCEL;
+        else {
+          kind = ACT_SELECT; uint32_t n = resp.size() >= 8 ? (uint32_t)le_i32(resp, 4) : 0;
+          for (uint32_t k = 0; k < n && 12 + 4 * k <= resp.size(); k++) { uint32_t i = (uint32_t)le_i32(resp, 8 + 4 * k); if (i < q.cards.size()) codes.push_back(q.cards[i].code); }
+          extra = n;
+        }
+        break; }
+      case MSG_SELECT_UNSELECT_CARD: {
+        if (resp.size() == 4) kind = ACT_CANCEL;
+        else { kind = ACT_SELECT; int32_t idx = le_i32(resp, 4); size_t ns = q.sel.size();
+          if (idx >= 0 && idx < (int)(ns + q.unsel.size())) codes.push_back((size_t)idx < ns ? q.sel[idx].code : q.unsel[idx - ns].code); }
+        break; }
+      case MSG_SELECT_POSITION: kind = ACT_POSITION; extra = le_i32(resp); codes.push_back(q.code); break;
+      case MSG_SELECT_PLACE: case MSG_SELECT_DISFIELD: kind = ACT_PLACE; if (resp.size() >= 3) extra = resp[0] * 100 + resp[1] * 10 + resp[2]; break;
+      default: break;
+    }
+    b.i16(kind); b.i16(q.msg); b.i16(extra);
+    for (int k = 0; k < ACTION_CARDS; k++) b.i16(k < (int)codes.size() ? vocab_idx(codes[k]) : 0);
+  }
+}
+
+// ---------------------------------------------------------- server -------
+struct Opts { int cap = 12; uint64_t seed = 0; int eval_version = 0; bool want_encode = false, want_players = false; };
+static Opts read_opts(Rd& r) { Opts o; o.cap = r.u8(); o.seed = r.u64(); o.eval_version = r.i8(); o.want_encode = r.u8(); o.want_players = r.u8(); return o; }
+
+// observe block: see ygo/native.py for the reader
+static bool g_quiesce = true;
+static bool quiet_msg(int m) { return m == MSG_SELECT_IDLECMD || m == MSG_SELECT_BATTLECMD; }
+static Resp default_response(const Request& q) {
+  // deterministic and identical to ygo/procduel._default_response
+  switch (q.msg) {
+    case MSG_SELECT_CHAIN: return pack_i32(-1);
+    case MSG_SELECT_EFFECTYN: case MSG_SELECT_YESNO: case MSG_SELECT_OPTION: case MSG_ANNOUNCE_NUMBER: return pack_i32(0);
+    case MSG_SELECT_CARD: { size_t n = q.cards.size(); size_t k = std::max<size_t>(1, std::min<size_t>(q.mn, n)); std::vector<uint32_t> idx; for (size_t i = 0; i < k; i++) idx.push_back(i); return pack_indices(idx); }
+    case MSG_SELECT_TRIBUTE: { std::vector<uint32_t> idx; uint32_t total = 0; for (size_t i = 0; i < q.cards.size(); i++) { if (total >= q.mn || idx.size() >= q.mx) break; idx.push_back(i); total += q.cards[i].extra; } return pack_indices(idx); }
+    case MSG_SELECT_SUM: { std::vector<std::vector<uint32_t>> sols; sum_solutions(q, 1, sols); return sols.empty() ? pack_indices({}) : pack_indices(sols[0]); }
+    case MSG_SELECT_PLACE: case MSG_SELECT_DISFIELD: { std::vector<std::array<uint8_t, 3>> places; free_places(q, places); Buf b; for (size_t i = 0; i < std::min<size_t>(q.count, places.size()); i++) { b.u8(places[i][0]); b.u8(places[i][1]); b.u8(places[i][2]); } return b.d; }
+    case MSG_SELECT_POSITION: { for (int p : {1, 2, 4, 8}) if (q.positions & p) return pack_i32(p); return pack_i32(1); }
+    case MSG_SELECT_UNSELECT_CARD: { if (q.finishable) return pack_i32(-1); Buf b; b.i32(1); b.i32(0); return b.d; }
+    case MSG_SELECT_COUNTER: { int need = q.count; Buf b; for (size_t i = 0; i < q.cards.size(); i++) { int take = std::min<int>(q.cards[i].extra, need); b.i16(take); need -= take; } return b.d; }
+    case MSG_SORT_CARD: case MSG_SORT_CHAIN: return {0xFF};
+    case MSG_ANNOUNCE_RACE: case MSG_ANNOUNCE_ATTRIB: { uint64_t bits = 0; uint32_t got = 0; for (int b = 0; b < 64 && got < q.count; b++) if ((q.available >> b) & 1) { bits |= 1ULL << b; got++; } Buf b; if (q.wide) b.u64(bits); else b.u32(bits); return b.d; }
+    case MSG_ROCK_PAPER_SCISSORS: return pack_i32(1);
+    default: return pack_i32(0);
+  }
+}
+// Leaf quiescence: never evaluate in the middle of a chain. A forked copy
+// plays default replies (pass, no, first option) until a main or battle
+// prompt or the end of the game, and reports the heuristic there. Without
+// this, chaining any card looked good because the leaf landed before the
+// opponent's effect resolved (Scapegoat tokens not yet on the field).
+// play deterministic default replies until a main/battle prompt (or game end)
+// and evaluate there; MUTATES d, so callers either fork first or own a
+// throwaway copy (the search's expansion child)
+static double g_quiesce_us = 0;
+static bool quiet_rollout(Duel& d, int ev, float& h, int32_t l[2]) {
+  std::string err; bool ok = true;
+  for (int step = 0; step < 60; step++) {
+    if (!d.has_request) break;
+    if (quiet_msg(d.last_msg)) break;
+    Request q; if (!parse_request(d.last_msg, d.last_raw, q, err)) { ok = false; break; }
+    d.respond(default_response(q));
+    if (!d.next_request(err)) { if (!err.empty()) ok = false; break; }
+  }
+  if (!ok) return false;
+  if (d.winner >= 0) { h = d.winner == 0 ? 3.0f : d.winner == 1 ? -3.0f : 0.0f; PlayerState ps[2]; d.snapshot(ps); l[0] = ps[0].lp; l[1] = ps[1].lp; }
+  else { PlayerState ps[2]; d.snapshot(ps); h = (float)heuristic_eval(ps, 0, ev); l[0] = ps[0].lp; l[1] = ps[1].lp; }
+  return true;
+}
+static bool quiet_eval(Duel& d, int ev, float& heur, int32_t lp[2]) {
+  int fds[2]; if (pipe(fds) != 0) return false;
+  pid_t pid = fork();
+  if (pid == 0) {
+    close(fds[0]);
+    float h = 0; int32_t l[2] = {0, 0};
+    if (quiet_rollout(d, ev, h, l)) { write_all(fds[1], &h, 4); write_all(fds[1], l, 8); }
+    _exit(0);
+  }
+  close(fds[1]);
+  bool ok = pid > 0 && read_exact(fds[0], &heur, 4) && read_exact(fds[0], lp, 8);
+  close(fds[0]);
+  if (pid > 0) { int st; waitpid(pid, &st, 0); }
+  return ok;
+}
+// One-candidate prompts (gated chain windows, single free zone, single
+// target) are not decisions: the search tree steps through them for free
+// instead of spending a simulation and a ply on each. YGO_AUTO_STEP=0 off.
+static bool g_auto_step = true; static std::vector<Resp> g_last_auto;
+static int auto_advance(Duel& d, const Opts& o, std::string& err) {
+  int n = 0; g_last_auto.clear();
+  while (g_auto_step && d.winner < 0 && d.has_request && n < 64) {
+    Request q; if (!parse_request(d.last_msg, d.last_raw, q, err)) return -1;
+    std::mt19937_64 rng(o.seed); std::vector<Resp> c;
+    if (!candidate_responses(q, rng, o.cap, c, err, d.d)) return -1;
+    if (c.size() != 1) break;
+    d.respond(c[0]); g_last_auto.push_back(c[0]); n++;
+    if (!d.next_request(err)) { if (!err.empty()) return -1; break; }
+  }
+  return n;
+}
+// consume=true: the caller owns a throwaway copy of d (the search's
+// expansion child), so quiescence runs in place instead of forking again
+static bool observe(Duel& d, const Opts& o, Buf& b, std::string& err, bool consume = false) {
+  b.i8(d.winner); b.u16(d.turn); b.u32(d.responses.size()); b.u8(d.has_request);
+  // forced (one-candidate) prompts stepped through by auto_advance to get here
+  b.u16(g_last_auto.size()); for (const Resp& c : g_last_auto) { b.u16(c.size()); b.raw(c.data(), c.size()); }
+  g_last_auto.clear();
+  if (d.winner >= 0 || !d.has_request) return true;
+  Request q;
+  if (!parse_request(d.last_msg, d.last_raw, q, err)) return false;
+  b.u8(q.player); b.u8(d.last_msg); b.bytes(d.last_raw);
+  std::mt19937_64 rng(o.seed);
+  std::vector<Resp> cands;
+  if (!candidate_responses(q, rng, o.cap, cands, err, d.d)) return false;
+  b.u8(cands.size()); for (const Resp& c : cands) { b.u16(c.size()); b.raw(c.data(), c.size()); }
+  uint8_t key[16]; d.state_key(key); b.raw(key, 16);
+  PlayerState ps[2]; d.snapshot(ps);
+  int ev = o.eval_version > 0 ? o.eval_version : g_eval_version;
+  float heur = (float)heuristic_eval(ps, 0, ev); int32_t lp[2] = {ps[0].lp, ps[1].lp};
+  Buf enc;  // built before any in-place rollout can disturb the state
+  if (o.want_encode) { encode_state(d, ps, q.player, enc); encode_actions(q, cands, enc); }
+  if (g_quiesce && !quiet_msg(d.last_msg)) {
+    float qh; int32_t ql[2];
+    timespec tq0; clock_gettime(CLOCK_MONOTONIC, &tq0);
+    bool okq = consume ? quiet_rollout(d, ev, qh, ql) : quiet_eval(d, ev, qh, ql);
+    timespec tq1; clock_gettime(CLOCK_MONOTONIC, &tq1); g_quiesce_us += (tq1.tv_sec - tq0.tv_sec) * 1e6 + (tq1.tv_nsec - tq0.tv_nsec) / 1e3;
+    if (okq) { heur = qh; lp[0] = ql[0]; lp[1] = ql[1]; }
+  }
+  b.f32(heur); b.i32(lp[0]); b.i32(lp[1]);
+  b.u8(o.want_encode);
+  if (o.want_encode) b.raw(enc.d.data(), enc.d.size());
+  return true;
+}
+
+// ============================================================ search =======
+// Gumbel AlphaZero tree living in this process (a port of ygo/search.py).
+// The process holds the ROOT position. Expanded nodes with a real choice are
+// PARKED: their expansion child stays alive at that state and serves later
+// expansions below it (fork + a short replay from the nearest parked
+// ancestor). Descendants talk to the tree over a pool of socket pairs created
+// before any fork, so no descriptor passing is needed. With YGO_EXPAND_ALL a
+// newly parked node evaluates every child at once (k small forks, no
+// replay), so the search sees real values for all moves before choosing.
+// Net priors/values come from Python one batch at a time (RP_EVAL/C_EVAL).
+static const double NO_PROGRESS_PENALTY = 0.05;
+struct KeyHash { size_t operator()(const std::array<uint8_t, 16>& k) const { uint64_t a; memcpy(&a, k.data(), 8); uint64_t b; memcpy(&b, k.data() + 8, 8); return a ^ (b * 0x9E3779B97F4A7C15ULL); } };
+static int g_sims_per_cand = 16; static double g_prior_mix = 0.0;
+static bool g_transpose = true, g_expand_all = false, g_park = false; static int g_pool = 48;
+struct SearchTimers { double fork_wait = 0, replay = 0, observe = 0, quiesce = 0, eval_rt = 0, total = 0; int expansions = 0; };
+static SearchTimers g_timers;
+static double now_us() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3; }
+enum : uint8_t { M_EXPAND = 40, M_EXPAND_ALL = 41, M_EXIT = 42, M_RES = 43 };
+static std::vector<std::array<int, 2>> g_pairs;   // [0] tree side, [1] parked side
+static Duel* g_root_duel = nullptr;                 // the root position (this process's duel)
+static void ensure_pool() {
+  if (!g_pairs.empty()) return;
+  g_pairs.resize(g_pool);
+  for (auto& p : g_pairs) { int fds[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0) { fds[0] = fds[1] = -1; } p = {fds[0], fds[1]}; }
+}
+static void close_tree_ends() { for (auto& p : g_pairs) if (p[0] >= 0) { close(p[0]); p[0] = -1; } }
+struct SNode {
+  int player = 0;
+  std::vector<Resp> responses;
+  std::vector<int> children;      // tree index, -1 = unexpanded
+  std::vector<std::vector<Resp>> edge_autos;  // forced prompts stepped through along each edge
+  int visits = 0; double wsum = 0.0;
+  bool terminal = false; double tv = 0.0;
+  bool has_logits = false; std::vector<double> logits;
+  double leaf_value = 0.0, heur = 0.0; float heur_raw = 0.0f;
+  bool has_key = false; uint8_t key[16] = {0};
+  uint8_t msg = 0; std::vector<uint8_t> raw;
+  std::vector<Resp> autos;
+  int depth = 0; bool pending_eval = false;
+  bool has_enc = false; std::vector<uint8_t> enc;
+  int slot = -1;                  // parked process slot, -1 = none
+  double q() const { return visits ? wsum / visits : 0.0; }
+};
+struct Obs {
+  int8_t winner = -1; uint16_t turn = 0; uint32_t nresp = 0; bool has_request = false;
+  std::vector<Resp> autos; uint8_t player = 0, msg = 0; std::vector<uint8_t> raw;
+  std::vector<Resp> cands; uint8_t key[16] = {0}; float heur = 0.0f; int32_t lp[2] = {0, 0};
+  bool has_enc = false; std::vector<uint8_t> enc;
+};
+static bool parse_observe(const std::vector<uint8_t>& b, Obs& o) {
+  Rd r(b.data(), b.size());
+  o.winner = r.i8(); o.turn = r.u16(); o.nresp = r.u32(); o.has_request = r.u8();
+  uint16_t na = r.u16(); for (int i = 0; i < na; i++) { uint16_t k = r.u16(); o.autos.push_back(r.raw(k)); }
+  if (o.winner >= 0 || !o.has_request) return true;
+  o.player = r.u8(); o.msg = r.u8(); o.raw = r.bytes();
+  uint8_t nc = r.u8(); for (int i = 0; i < nc; i++) { uint16_t k = r.u16(); o.cands.push_back(r.raw(k)); }
+  std::vector<uint8_t> key = r.raw(16); memcpy(o.key, key.data(), 16);
+  o.heur = r.f32(); o.lp[0] = r.i32(); o.lp[1] = r.i32();
+  o.has_enc = r.u8();
+  if (o.has_enc) { size_t n = (size_t)MAX_CARDS * CARD_COLS * 2 + 16 * 4 + (size_t)nc * 6 * 2; o.enc = r.raw(n); }
+  return true;
+}
+struct SearchCfg { int sims = 48, m = 16, cap = 12, max_depth = 200; uint64_t seed = 0; int eval_version = 0; bool explore = true; int mode = 0; bool record_children = false, want_root_enc = false; };
+static Opts g_opts;
+struct ExpandReq { std::vector<Resp> replay; Resp final; int park_slot = -1; bool children = false; };
+static void write_req(Buf& w, const ExpandReq& q) { w.u32(q.replay.size()); for (const Resp& r : q.replay) w.bytes(r); w.bytes(q.final); w.i32(q.park_slot); w.u8(q.children); }
+static ExpandReq read_req(Rd& r) { ExpandReq q; uint32_t n = r.u32(); for (uint32_t i = 0; i < n; i++) q.replay.push_back(r.bytes()); q.final = r.bytes(); q.park_slot = r.i32(); q.children = r.u8(); return q; }
+// result block: [u8 ok][u8 parked][f32 replay][f32 observe][f32 quiesce][observe block | error bytes]
+static void serve_parked(int slot);
+// runs in a freshly forked process owning `d`: play the replay, take the final step, observe, report on out_fd;
+// then either park (serve on park_slot) or exit
+static void do_expansion(Duel& d, const ExpandReq& q, int out_fd) {
+  close_tree_ends();   // only the tree holds the tree-side ends: its death closes every parked process's channel
+  Buf b; std::string e; bool ok = true; bool over = false; double t0 = now_us();
+  for (const Resp& r : q.replay) { d.respond(r); if (!d.next_request(e)) { if (!e.empty()) ok = false; over = true; break; } }
+  if (ok && !over) { d.respond(q.final); if (!d.next_request(e)) { if (!e.empty()) ok = false; over = true; } else if (auto_advance(d, g_opts, e) < 0) ok = false; }
+  double t1 = now_us(); g_quiesce_us = 0;
+  // full-width: fork a grandchild per candidate BEFORE the (state-consuming) observe of this node
+  std::vector<std::vector<uint8_t>> kids;
+  if (ok && q.children && q.park_slot < 0 && d.winner < 0 && d.has_request) {
+    Request rq; std::string e2;
+    if (parse_request(d.last_msg, d.last_raw, rq, e2)) {
+      std::mt19937_64 rng(g_opts.seed); std::vector<Resp> cands;
+      if (candidate_responses(rq, rng, g_opts.cap, cands, e2, d.d) && cands.size() >= 2) {
+        std::vector<int> rfd(cands.size(), -1);
+        for (size_t i = 0; i < cands.size(); i++) {
+          int pfd[2]; if (pipe(pfd) < 0) continue;
+          pid_t pid = fork();
+          if (pid == 0) { close(pfd[0]); ExpandReq cq; cq.final = cands[i]; cq.park_slot = -1; do_expansion(d, cq, pfd[1]); }
+          close(pfd[1]); if (pid > 0) rfd[i] = pfd[0]; else close(pfd[0]);
+        }
+        for (size_t i = 0; i < cands.size(); i++) {
+          uint8_t t2; std::vector<uint8_t> res; bool got = rfd[i] >= 0 && recv_msg(rfd[i], t2, res); if (rfd[i] >= 0) close(rfd[i]);
+          if (!got) { Buf w2; w2.u8(0); w2.u8(0); w2.f32(0); w2.f32(0); w2.f32(0); std::string ee = "expansion child died"; w2.bytes((const uint8_t*)ee.data(), ee.size()); res = w2.d; }
+          kids.push_back(res);
+        }
+        int st; while (waitpid(-1, &st, WNOHANG) > 0) {}
+      }
+    }
+  }
+  if (ok) ok = observe(d, g_opts, b, e, /*consume=*/q.park_slot < 0);
+  double t2 = now_us();
+  bool park = false;
+  if (ok && q.park_slot >= 0) { Obs o; parse_observe(b.d, o); park = o.winner < 0 && o.has_request && o.cands.size() >= 2; }
+  Buf w; w.u8(ok ? 1 : 0); w.u8(park ? 1 : 0); w.f32((float)(t1 - t0)); w.f32((float)(t2 - t1 - g_quiesce_us)); w.f32((float)g_quiesce_us);
+  if (ok) w.bytes(b.d); else w.bytes((const uint8_t*)e.data(), e.size());
+  w.u32(kids.size()); for (auto& kb : kids) w.bytes(kb);
+  send_msg(out_fd, M_RES, w);
+  if (out_fd != g_pairs[q.park_slot >= 0 ? q.park_slot : 0][1]) close(out_fd);
+  if (park) serve_parked(q.park_slot);
+  _exit(0);
+}
+// a parked process: serves expansions below its state until told to exit (or the tree dies)
+static void serve_parked(int slot) {
+  signal(SIGCHLD, SIG_IGN);  // grandchildren that exit are reaped automatically; parked ones live on
+  int fd = g_pairs[slot][1];
+  for (;;) {
+    uint8_t tag; std::vector<uint8_t> payload;
+    if (!recv_msg(fd, tag, payload)) _exit(0);
+    if (tag == M_EXIT) _exit(0);
+    Rd r(payload.data(), payload.size());
+    if (tag == M_EXPAND) {
+      ExpandReq q = read_req(r);
+      int pfd[2]; if (pipe(pfd) < 0) _exit(1);
+      pid_t pid = fork();
+      if (pid == 0) { close(pfd[0]); do_expansion(*g_root_duel, q, pfd[1]); }
+      close(pfd[1]);
+      uint8_t t2; std::vector<uint8_t> res; bool got = pid > 0 && recv_msg(pfd[0], t2, res); close(pfd[0]);
+      if (!got) { Buf w; w.u8(0); w.u8(0); w.f32(0); w.f32(0); w.f32(0); std::string e = "expansion child died"; w.bytes((const uint8_t*)e.data(), e.size()); res = w.d; }
+      Buf out; out.raw(res.data(), res.size()); if (!send_msg(fd, M_RES, out)) _exit(0);
+    } else if (tag == M_EXPAND_ALL) {
+      uint32_t k = r.u32(); std::vector<Resp> cands; for (uint32_t i = 0; i < k; i++) cands.push_back(r.bytes());
+      std::vector<int> rfd(k, -1);
+      for (uint32_t i = 0; i < k; i++) {   // all children at once: no replay, no parking
+        int pfd[2]; if (pipe(pfd) < 0) continue;
+        ExpandReq q; q.final = cands[i]; q.park_slot = -1;
+        pid_t pid = fork();
+        if (pid == 0) { close(pfd[0]); do_expansion(*g_root_duel, q, pfd[1]); }
+        close(pfd[1]); rfd[i] = pid > 0 ? pfd[0] : -1; if (pid <= 0) close(pfd[0]);
+      }
+      for (uint32_t i = 0; i < k; i++) {
+        uint8_t t2; std::vector<uint8_t> res; bool got = rfd[i] >= 0 && recv_msg(rfd[i], t2, res); if (rfd[i] >= 0) close(rfd[i]);
+        if (!got) { Buf w; w.u8(0); w.u8(0); w.f32(0); w.f32(0); w.f32(0); std::string e = "expansion child died"; w.bytes((const uint8_t*)e.data(), e.size()); res = w.d; }
+        Buf out; out.raw(res.data(), res.size()); if (!send_msg(fd, M_RES, out)) _exit(0);
+      }
+    }
+  }
+}
+struct Tree {
+  std::vector<SNode> T; int root = -1;
+  std::unordered_map<std::array<uint8_t, 16>, int, KeyHash> by_key;
+  long transpositions = 0;
+  std::vector<Resp> unconsumed;
+  std::mt19937_64 rng;
+  long sims = 0, forks = 0, rejected = 0;
+  int fd = -1;
+  SearchCfg cfg;
+  std::vector<int> free_slots; std::vector<int> parked;   // parked: node indices, oldest first
+  std::vector<int> extra_pending;                          // expand-all children awaiting net eval
+  const double c_visit = 50.0, c_scale = 1.0, c_uct = 1.2;
+  double urand() { return std::uniform_real_distribution<double>(0.0, 1.0)(rng); }
+  static double terminal_value(int winner) { return winner == 0 ? 1.0 : winner == 1 ? -1.0 : 0.0; }
+  void init_slots() { if (!free_slots.empty() || !parked.empty()) return; for (int i = (int)g_pairs.size() - 1; i >= 0; i--) if (g_pairs[i][0] >= 0) free_slots.push_back(i); }
+  void unpark(int ni) { SNode& n = T[ni]; if (n.slot < 0) return; Buf e; send_msg(g_pairs[n.slot][0], M_EXIT, e); free_slots.push_back(n.slot); n.slot = -1; parked.erase(std::remove(parked.begin(), parked.end(), ni), parked.end()); }
+  void unpark_all() { for (size_t i = 0; i < T.size(); i++) if (T[i].slot >= 0) { Buf e; send_msg(g_pairs[T[i].slot][0], M_EXIT, e); free_slots.push_back(T[i].slot); T[i].slot = -1; } parked.clear(); }
+  int take_slot(const std::vector<int>& path) {
+    if (free_slots.empty()) {   // LRU: evict the oldest parked node that is not on the current path
+      for (size_t i = 0; i < parked.size(); i++) { int ni = parked[i]; bool on = false; for (int p : path) if (p == ni) { on = true; break; } if (!on) { unpark(ni); break; } }
+    }
+    if (free_slots.empty()) return -1;
+    int s = free_slots.back(); free_slots.pop_back(); return s;
+  }
+  int make_node(const Obs& o, int depth) {
+    SNode n; n.depth = depth;
+    if (o.winner >= 0 || !o.has_request) { n.terminal = true; n.tv = terminal_value(o.winner >= 0 ? o.winner : 2); T.push_back(n); return T.size() - 1; }
+    n.player = o.player; n.responses = o.cands; n.children.assign(o.cands.size(), -1); n.edge_autos.assign(o.cands.size(), {});
+    memcpy(n.key, o.key, 16); n.has_key = true; n.autos = o.autos; n.msg = o.msg; n.raw = o.raw;
+    n.heur_raw = o.heur; n.heur = std::tanh(o.heur); n.leaf_value = n.heur;
+    if (o.has_enc) { n.has_enc = true; n.enc = o.enc; }
+    if (cfg.mode == 1) n.pending_eval = true;
+    T.push_back(n); return T.size() - 1;
+  }
+  double sigma(const SNode& n) const { int mx = 0; for (int c : n.children) if (c >= 0) mx = std::max(mx, T[c].visits); return (c_visit + mx) * c_scale; }
+  double child_value(const SNode& c) const { return c.terminal ? c.tv : (c.visits ? c.q() : c.leaf_value); }
+  std::vector<double> completed_q(const SNode& n) const {
+    double sign = n.player == 0 ? 1.0 : -1.0, v = sign * n.q(); std::vector<double> q;
+    for (int c : n.children) q.push_back(c >= 0 && (T[c].visits || T[c].terminal || !T[c].pending_eval) ? sign * child_value(T[c]) : v); return q;
+  }
+  std::vector<double> improved_policy(const SNode& n) const {
+    std::vector<double> q = completed_q(n); double s = sigma(n); std::vector<double> z(q.size());
+    for (size_t i = 0; i < q.size(); i++) z[i] = (n.has_logits ? n.logits[i] : 0.0) + s * q[i];
+    double mx = *std::max_element(z.begin(), z.end()), tot = 0; std::vector<double> p(z.size());
+    for (size_t i = 0; i < z.size(); i++) { p[i] = std::exp(z[i] - mx); tot += p[i]; }
+    for (double& v : p) v /= tot;
+    if (g_prior_mix > 0 && p.size() > 1) { double u = g_prior_mix / p.size(); for (double& v : p) v = (1.0 - g_prior_mix) * v + u; }
+    return p;
+  }
+  int select(int ni) {
+    const SNode& n = T[ni];
+    if (n.has_logits) {
+      std::vector<double> pi = improved_policy(n); int total = 0; for (int c : n.children) if (c >= 0) total += T[c].visits;
+      int bi = 0; double bu = -1e18;
+      for (size_t i = 0; i < n.children.size(); i++) { int nv = n.children[i] >= 0 ? T[n.children[i]].visits : 0; double u = pi[i] - nv / (1.0 + total); if (u > bu) { bu = u; bi = i; } }
+      return bi;
+    }
+    double sign = n.player == 0 ? 1.0 : -1.0, logn = std::log(n.visits + 1.0); int bi = 0; double bu = -1e18;
+    for (size_t i = 0; i < n.children.size(); i++) { int c = n.children[i]; double u;
+      if (c < 0) u = 1e9 + urand();
+      else if (!T[c].visits && !T[c].terminal) u = 1e6 + sign * T[c].leaf_value;   // evaluated, unvisited: best first
+      else u = sign * child_value(T[c]) + c_uct * std::sqrt(logn / (T[c].visits + 1.0));
+      if (u > bu) { bu = u; bi = i; } }
+    return bi;
+  }
+  // one expansion request, from the root process (from_slot<0: fork this process) or a parked node's process
+  bool request(int from_slot, const ExpandReq& q, std::vector<uint8_t>& res) {
+    double t0 = now_us(); bool got = false;
+    if (from_slot < 0) {
+      int pfd[2]; if (pipe(pfd) < 0) return false;
+      pid_t pid = fork();
+      if (pid == 0) { close(pfd[0]); do_expansion(*g_root_duel, q, pfd[1]); }
+      close(pfd[1]); uint8_t t2; got = pid > 0 && recv_msg(pfd[0], t2, res); close(pfd[0]);
+      if (pid > 0 && q.park_slot < 0) { int st; waitpid(pid, &st, 0); }   // reap now: zombies make later forks slower
+    } else {
+      Buf w; write_req(w, q);
+      if (send_msg(g_pairs[from_slot][0], M_EXPAND, w)) { uint8_t t2; got = recv_msg(g_pairs[from_slot][0], t2, res); }
+    }
+    forks++; g_timers.expansions++;
+    if (!got || res.size() < 18) return false;
+    Rd h(res.data(), res.size()); h.u8(); h.u8(); float tr = h.f32(), to = h.f32(), tq = h.f32();
+    g_timers.replay += tr; g_timers.observe += to; g_timers.quiesce += tq; g_timers.fork_wait += (now_us() - t0) - tr - to - tq;
+    return true;
+  }
+  // build a node from a result block; returns node index or -1 (rejected/dead) with err
+  int node_from_result(const std::vector<uint8_t>& res, int depth, bool& parked_out, std::string& err, std::vector<std::vector<uint8_t>>* kids = nullptr) {
+    Rd r(res.data(), res.size()); uint8_t ok = r.u8(); parked_out = r.u8(); r.f32(); r.f32(); r.f32();
+    std::vector<uint8_t> body = r.bytes();
+    if (kids && r.pos + 4 <= r.n) { uint32_t k = r.u32(); for (uint32_t i = 0; i < k; i++) kids->push_back(r.bytes()); }
+    if (!ok) { err = std::string(body.begin(), body.end()); return -1; }
+    Obs o; parse_observe(body, o);
+    return make_node(o, depth);
+  }
+  // attach the children delivered with a full-width expansion of node ni
+  void attach_kids(int ni, const std::vector<std::vector<uint8_t>>& kids, const std::vector<int>& path) {
+    if (kids.size() != T[ni].responses.size()) return;
+    std::vector<int> path2 = path; path2.push_back(ni);
+    for (size_t i = 0; i < kids.size(); i++) {
+      forks++; g_timers.expansions++;
+      bool po; std::string err; int c = node_from_result(kids[i], path2.size(), po, err);
+      Rd h(kids[i].data(), kids[i].size()); h.u8(); h.u8(); float tr = h.f32(), to = h.f32(), tq = h.f32();
+      g_timers.replay += tr; g_timers.observe += to; g_timers.quiesce += tq;
+      if (c < 0) { rejected++; SNode t; t.terminal = true; t.tv = T[ni].player == 0 ? -1.0 : 1.0; t.depth = path2.size(); T.push_back(t); c = T.size() - 1; }
+      c = attach(ni, i, c, path2, nullptr);
+      if (T[c].pending_eval) extra_pending.push_back(c);
+    }
+  }
+  // attach a freshly built child under (parent, edge), handling no-progress and transpositions
+  int attach(int parent, int edge, int c, const std::vector<int>& path, const std::vector<uint8_t>* autos_src) {
+    SNode& P = T[parent];
+    std::vector<Resp> edge_autos = T[c].autos;   // the forced prompts THIS path stepped through (a transposition target's own list belongs to another path)
+    if (!T[c].terminal && T[c].has_key) {
+      bool rep = false; for (int pn : path) if (T[pn].has_key && memcmp(T[pn].key, T[c].key, 16) == 0) { rep = true; break; }
+      if (rep) { double pen = P.player == 0 ? NO_PROGRESS_PENALTY : -NO_PROGRESS_PENALTY; double lv = T[c].leaf_value; int sl = T[c].slot; T[c] = SNode(); T[c].terminal = true; T[c].tv = lv - pen; T[c].player = P.player; T[c].depth = path.size(); T[c].slot = sl; }
+      else if (g_transpose) {
+        std::array<uint8_t, 16> kk; memcpy(kk.data(), T[c].key, 16);
+        auto it = by_key.find(kk);
+        if (it != by_key.end() && it->second != parent && !T[it->second].terminal && T[it->second].responses == T[c].responses) {
+          bool on = false; for (int pn : path) if (pn == it->second) { on = true; break; }
+          if (!on) { transpositions++; int old = it->second; if (T[c].slot >= 0) { if (T[old].slot < 0) { T[old].slot = T[c].slot; parked.push_back(old); } else unpark(c); } T[c].slot = -1; c = old; }
+        } else by_key.emplace(kk, c);
+      }
+    }
+    T[parent].edge_autos[edge] = edge_autos; T[parent].children[edge] = c;
+    if (T[c].slot >= 0 && std::find(parked.begin(), parked.end(), c) == parked.end()) parked.push_back(c);
+    return c;
+  }
+  // expand every child of a freshly parked node from its own process (no replay)
+  void expand_all(int ni, const std::vector<int>& path) {
+    SNode& n = T[ni]; if (n.slot < 0 || n.responses.size() < 2) return;
+    Buf w; w.u32(n.responses.size()); for (const Resp& r : n.responses) w.bytes(r);
+    if (!send_msg(g_pairs[n.slot][0], M_EXPAND_ALL, w)) return;
+    std::vector<int> path2 = path; path2.push_back(ni);
+    for (size_t i = 0; i < T[ni].responses.size(); i++) {
+      uint8_t t2; std::vector<uint8_t> res; double t0 = now_us();
+      if (!recv_msg(g_pairs[T[ni].slot][0], t2, res)) return;
+      forks++; g_timers.expansions++;
+      bool parked_out; std::string err; int c = node_from_result(res, path2.size(), parked_out, err);
+      Rd h(res.data(), res.size()); h.u8(); h.u8(); float tr = h.f32(), to = h.f32(), tq = h.f32();
+      g_timers.replay += tr; g_timers.observe += to; g_timers.quiesce += tq; g_timers.fork_wait += (now_us() - t0) - tr - to - tq;
+      if (c < 0) { rejected++; SNode t; t.terminal = true; t.tv = T[ni].player == 0 ? -1.0 : 1.0; t.depth = path2.size(); T.push_back(t); c = T.size() - 1; }
+      c = attach(ni, i, c, path2, nullptr);
+      if (T[c].pending_eval) extra_pending.push_back(c);
+    }
+  }
+  struct Descent { std::vector<int> path, edges; bool has_value = false; double value = 0; int child = -1; int attach_node = -1, attach_edge = -1; bool needs_eval = false; bool fresh = false; };
+  Descent descend(int root, int forced) {
+    Descent ds; ds.path.push_back(root); int node = root; bool first = true;
+    while (!T[node].terminal) {
+      if ((int)ds.path.size() > cfg.max_depth) { ds.has_value = true; ds.value = T[node].q(); return ds; }
+      int i = (first && forced >= 0) ? forced : select(node); first = false; ds.edges.push_back(i);
+      int c = T[node].children[i]; if (c < 0) break;
+      ds.path.push_back(c); node = c;
+      if (!T[c].visits && !T[c].terminal) {   // evaluated but never visited (expand-all child): this descent lands here
+        ds.edges.clear(); ds.child = -1;
+        if (T[c].pending_eval) ds.needs_eval = true; else { ds.has_value = true; ds.value = T[c].leaf_value; }
+        ds.fresh = true; return ds;
+      }
+    }
+    const SNode& lp = T[ds.path.back()];
+    if (lp.terminal) { ds.has_value = true; ds.value = lp.tv; ds.edges.clear(); return ds; }
+    if (lp.responses.empty()) { ds.has_value = true; ds.value = lp.leaf_value; ds.edges.clear(); return ds; }
+    // nearest parked ancestor on the path (or the root process)
+    int start = 0; for (int k = (int)ds.path.size() - 1; k >= 1; k--) if (T[ds.path[k]].slot >= 0) { start = k; break; }
+    ExpandReq q;
+    for (int k = start; k + 1 < (int)ds.path.size(); k++) { const SNode& n = T[ds.path[k]]; int e = ds.edges[k]; q.replay.push_back(n.responses[e]); for (const Resp& a : n.edge_autos[e]) q.replay.push_back(a); }
+    q.final = lp.responses[ds.edges.back()];
+    q.park_slot = g_park ? take_slot(ds.path) : -1;
+    q.children = g_expand_all && !g_park;
+    int from = start == 0 ? -1 : T[ds.path[start]].slot;
+    std::vector<uint8_t> res; int attach_node = ds.path.back(), attach_edge = ds.edges.back();
+    if (!request(from, q, res)) { if (q.park_slot >= 0) free_slots.push_back(q.park_slot);
+      rejected++; SNode t; t.terminal = true; t.tv = lp.player == 0 ? -1.0 : 1.0; t.depth = ds.path.size(); T.push_back(t);
+      ds.child = T.size() - 1; ds.attach_node = attach_node; ds.attach_edge = attach_edge; ds.has_value = true; ds.value = t.tv; return ds; }
+    bool parked_out; std::string err; std::vector<std::vector<uint8_t>> kids; int c = node_from_result(res, ds.path.size(), parked_out, err, &kids);
+    if (c < 0) { if (q.park_slot >= 0) free_slots.push_back(q.park_slot);
+      rejected++; SNode t; t.terminal = true; t.tv = lp.player == 0 ? -1.0 : 1.0; t.depth = ds.path.size(); T.push_back(t);
+      ds.child = T.size() - 1; ds.attach_node = attach_node; ds.attach_edge = attach_edge; ds.has_value = true; ds.value = t.tv; return ds; }
+    if (parked_out) T[c].slot = q.park_slot; else if (q.park_slot >= 0) free_slots.push_back(q.park_slot);
+    c = attach(attach_node, attach_edge, c, ds.path, nullptr);
+    ds.child = c; ds.attach_node = -2; ds.attach_edge = attach_edge;   // already attached
+    if (T[c].terminal) { ds.has_value = true; ds.value = T[c].tv; }
+    else if (T[c].pending_eval) ds.needs_eval = true;
+    else { ds.has_value = true; ds.value = T[c].visits ? T[c].q() : T[c].leaf_value; }
+    if (g_expand_all && T[c].slot >= 0 && T[c].visits == 0) expand_all(c, ds.path);
+    else if (!kids.empty() && !T[c].terminal && T[c].children.size() == kids.size() && T[c].visits == 0) attach_kids(c, kids, ds.path);
+    return ds;
+  }
+  void finish(Descent& ds) {
+    if (ds.child >= 0 && ds.attach_node == -2) ds.path.push_back(ds.child);
+    if (!ds.has_value) { ds.value = ds.child >= 0 ? T[ds.child].leaf_value : T[ds.path.back()].leaf_value; ds.has_value = true; }
+    for (int n : ds.path) { T[n].visits++; T[n].wsum += ds.value; }
+    sims++;
+  }
+  bool eval_pending(std::vector<Descent>& ds, std::string& err) {
+    std::vector<int> pend;
+    for (auto& d : ds) if (d.needs_eval) { int c = d.child >= 0 ? d.child : d.path.back(); if (T[c].pending_eval) pend.push_back(c); }
+    for (int c : extra_pending) if (T[c].pending_eval) pend.push_back(c);
+    extra_pending.clear();
+    std::sort(pend.begin(), pend.end()); pend.erase(std::unique(pend.begin(), pend.end()), pend.end());
+    if (pend.empty()) { for (auto& d : ds) if (d.needs_eval) { int c = d.child >= 0 ? d.child : d.path.back(); d.value = T[c].leaf_value; d.has_value = true; d.needs_eval = false; } return true; }
+    Buf b; b.u32(pend.size());
+    for (int c : pend) { const SNode& n = T[c]; b.u8(n.player); b.u16(n.depth); b.f32(n.heur_raw); b.u8(n.responses.size()); b.bytes(n.enc); }
+    double te0 = now_us();
+    if (!send_msg(fd, RP_EVAL, b)) { err = "eval send failed"; return false; }
+    uint8_t tag; std::vector<uint8_t> payload;
+    if (!recv_msg(fd, tag, payload) || tag != C_EVAL) { err = "eval reply missing"; return false; }
+    g_timers.eval_rt += now_us() - te0;
+    Rd r(payload.data(), payload.size()); uint32_t n = r.u32();
+    if (n != pend.size()) { err = "eval reply count"; return false; }
+    for (int c : pend) { SNode& nd = T[c]; uint8_t k = r.u8(); nd.logits.resize(k); for (int i = 0; i < k; i++) nd.logits[i] = r.f32(); nd.has_logits = true;
+      float v = r.f32(); nd.leaf_value = nd.player == 0 ? v : -v; nd.pending_eval = false; if (!cfg.record_children && c != root) { nd.has_enc = false; nd.enc.clear(); nd.enc.shrink_to_fit(); } }
+    for (auto& d : ds) if (d.needs_eval) { int c = d.child >= 0 ? d.child : d.path.back(); d.value = T[c].leaf_value; d.has_value = true; d.needs_eval = false; }
+    return true;
+  }
+  bool sweep(int root, const std::vector<int>& cand, std::string& err) {
+    std::vector<Descent> ds; for (int e : cand) ds.push_back(descend(root, e));
+    if (!eval_pending(ds, err)) return false;
+    for (auto& x : ds) finish(x); return true;
+  }
+  double gumbel() { double u = urand(); return -std::log(-std::log(std::max(u, 1e-12))); }
+  int run(int root, int sims, std::string& err) {
+    SNode& R = T[root]; int n = R.responses.size(); if (n <= 1) return 0;
+    sims = std::min(sims, std::max(8, g_sims_per_cand * n));
+    std::vector<double> logits(n, 0.0); if (R.has_logits) logits = R.logits;
+    std::vector<double> g(n); for (int i = 0; i < n; i++) g[i] = cfg.explore ? gumbel() : 0.0;
+    std::vector<int> order(n); for (int i = 0; i < n; i++) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return g[a] + logits[a] > g[b] + logits[b]; });
+    std::vector<int> cand(order.begin(), order.begin() + std::min(cfg.m, n));
+    int rounds = std::max(1, (int)std::ceil(std::log2((double)cand.size()))); int used = 0;
+    double sign = R.player == 0 ? 1.0 : -1.0;
+    if (g_expand_all && !g_park) {
+      bool any = false; for (int c : T[root].children) if (c >= 0) any = true;
+      if (!any) {   // the root's children from this process, one small fork each
+        std::vector<std::vector<uint8_t>> kids;
+        for (size_t i = 0; i < T[root].responses.size(); i++) {
+          ExpandReq q; q.final = T[root].responses[i]; q.park_slot = -1; q.children = false;
+          std::vector<uint8_t> res; if (request(-1, q, res)) kids.push_back(res); else { Buf w2; w2.u8(0); w2.u8(0); w2.f32(0); w2.f32(0); w2.f32(0); std::string ee = "x"; w2.bytes((const uint8_t*)ee.data(), ee.size()); kids.push_back(w2.d); }
+        }
+        std::vector<int> p0; attach_kids(root, kids, p0);
+        std::vector<Descent> none; if (!eval_pending(none, err)) return -1;
+      }
+    }
+    for (int r = 0; r < rounds; r++) {
+      int per = std::max(1, (sims - used) / ((rounds - r) * (int)cand.size()));
+      for (int k = 0; k < per; k++) { if (!sweep(root, cand, err)) return -1; used += cand.size(); }
+      if (cand.size() <= 1) break;
+      double s = sigma(T[root]);
+      auto score = [&](int i) { int c = T[root].children[i]; double q = (c >= 0 && (T[c].visits || T[c].terminal)) ? sign * child_value(T[c]) : sign * T[root].q(); return g[i] + logits[i] + s * q; };
+      std::sort(cand.begin(), cand.end(), [&](int a, int b) { return score(a) > score(b); });
+      cand.resize(std::max<size_t>(1, (cand.size() + 1) / 2));
+    }
+    return cand[0];
+  }
+  int reroot() {
+    if (root < 0) { unconsumed.clear(); by_key.clear(); return -1; }
+    int node = root; size_t k = 0; const std::vector<Resp>& played = unconsumed;
+    while (k < played.size()) {
+      if (node < 0 || T[node].terminal) { node = -1; break; }
+      const SNode& n = T[node]; int i = -1; for (size_t j = 0; j < n.responses.size(); j++) if (n.responses[j] == played[k]) { i = j; break; }
+      if (i < 0) { node = -1; break; }
+      int c = n.children[i]; if (c < 0) { node = -1; break; }
+      const std::vector<Resp>& autos = n.edge_autos[i]; bool okk = true;
+      for (size_t a = 0; a < autos.size() && k + 1 + a < played.size(); a++) if (played[k + 1 + a] != autos[a]) { okk = false; break; }
+      if (!okk) { node = -1; break; }
+      k += 1 + autos.size(); node = c;
+    }
+    if (node >= 0 && k > played.size()) return 0;
+    if (node < 0 || T[node].terminal || T[node].responses.empty()) { unpark_all(); T.clear(); by_key.clear(); root = -1; unconsumed.clear(); return -1; }
+    std::vector<SNode> nt; std::vector<int> map(T.size(), -1); std::vector<int> stack{node};
+    while (!stack.empty()) { int x = stack.back(); stack.pop_back(); if (map[x] >= 0) continue; map[x] = nt.size(); nt.push_back(T[x]); for (int c : T[x].children) if (c >= 0) stack.push_back(c); }
+    for (size_t i = 0; i < T.size(); i++) if (map[i] < 0 && T[i].slot >= 0) { Buf e; send_msg(g_pairs[T[i].slot][0], M_EXIT, e); free_slots.push_back(T[i].slot); T[i].slot = -1; }
+    for (SNode& n : nt) for (int& c : n.children) if (c >= 0) c = map[c];
+    int depth0 = nt[0].depth; for (SNode& n : nt) n.depth -= depth0;
+    T.swap(nt); root = 0; unconsumed.clear();
+    // the new root's state is this process's duel now; its parked process (if any) is redundant
+    if (T[0].slot >= 0) { Buf e; send_msg(g_pairs[T[0].slot][0], M_EXIT, e); free_slots.push_back(T[0].slot); T[0].slot = -1; }
+    parked.clear(); for (size_t i = 0; i < T.size(); i++) if (T[i].slot >= 0) parked.push_back(i);
+    by_key.clear(); for (size_t i = 0; i < T.size(); i++) if (T[i].has_key && !T[i].terminal) { std::array<uint8_t, 16> kk; memcpy(kk.data(), T[i].key, 16); by_key.emplace(kk, (int)i); }
+    return 1;
+  }
+  void serialize(Buf& b, int best) const {
+    b.i32(best); b.u32(sims); b.u32(forks); b.u32(rejected); b.i32(root); b.u32(T.size()); b.u32(transpositions);
+    for (const SNode& n : T) {
+      b.u8(n.player); b.u8(n.terminal); b.f32(n.tv); b.u32(n.visits); b.f32(n.wsum); b.u16(n.depth);
+      b.u8(n.has_logits); b.u8(n.logits.size()); for (double l : n.logits) b.f32(l);
+      b.f32(n.leaf_value); b.f32(n.heur_raw); b.u8(n.has_key); b.raw(n.key, 16); b.u8(n.msg); b.bytes(n.raw);
+      b.u8(n.responses.size()); for (const Resp& r : n.responses) b.bytes(r);
+      b.u8(n.children.size()); for (int c : n.children) b.i32(c);
+      for (size_t i = 0; i < n.children.size(); i++) { const auto& ea = i < n.edge_autos.size() ? n.edge_autos[i] : std::vector<Resp>(); b.u8(ea.size()); for (const Resp& r : ea) b.bytes(r); }
+      b.u8(n.has_enc); if (n.has_enc) b.bytes(n.enc);
+    }
+    b.f32(g_timers.total); b.f32(g_timers.fork_wait); b.f32(g_timers.replay); b.f32(g_timers.observe); b.f32(g_timers.quiesce); b.f32(g_timers.eval_rt); b.u32(g_timers.expansions);
+  }
+};
+static Tree g_tree;
+
+static void snapshot_block(Duel& d, Buf& b) {
+  PlayerState ps[2]; d.snapshot(ps);
+  auto cnt = [](const std::vector<Card>& v) { int n = 0; for (const Card& c : v) if (c.exists) n++; return n; };
+  for (int p = 0; p < 2; p++) { b.i32(ps[p].lp); b.u16(ps[p].hand.size()); b.u16(cnt(ps[p].mzone) + cnt(ps[p].szone)); b.u16(ps[p].deck.size()); b.u16(ps[p].grave.size()); }
+}
+static void info_block(Duel& d, Buf& b) {
+  b.i8(d.winner); b.u16(d.turn); b.u16(d.phase); b.u8(d.turn_player); b.u32(d.responses.size()); b.u8(d.finished);
+  b.u8(d.has_request); if (d.has_request) { b.u8(d.last_msg); b.bytes(d.last_raw); }
+}
+static bool setup_duel(Duel& d, Rd& r, std::string& err) {
+  for (int i = 0; i < 4; i++) d.seed[i] = r.u64();
+  d.flags = r.u64(); d.lp = r.u32();
+  for (int k = 0; k < 4; k++) { uint32_t n = r.u32(); d.decks[k].resize(n); for (uint32_t i = 0; i < n; i++) d.decks[k][i] = r.u32(); }
+  return d.create(err);
+}
+static int connect_unix(const std::string& path) {
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  sockaddr_un a{}; a.sun_family = AF_UNIX; strncpy(a.sun_path, path.c_str(), sizeof(a.sun_path) - 1);
+  if (connect(fd, (sockaddr*)&a, sizeof(a)) < 0) { close(fd); return -1; }
+  return fd;
+}
+static void reap() { int st; while (waitpid(-1, &st, WNOHANG) > 0) {} }
+
+int main(int argc, char** argv) {
+  if (argc < 2) { fprintf(stderr, "usage: duelserver <fd>\n"); return 2; }
+  int fd = atoi(argv[1]);
+  signal(SIGPIPE, SIG_IGN);
+  Duel* duel = nullptr;
+  uint8_t tag; std::vector<uint8_t> payload;
+  while (recv_msg(fd, tag, payload)) {
+    reap();
+    Rd r(payload.data(), payload.size());
+    Buf reply; std::string err;
+    bool ok = true;
+    switch (tag) {
+      case C_PING: break;
+      case C_INIT: {
+        g_eval_version = r.u8();
+        if (const char* g = getenv("YGO_CHAIN_GATE")) g_chain_gate = std::string(g) != "0";
+        if (const char* g = getenv("YGO_QUIESCE")) g_quiesce = std::string(g) != "0";
+        if (const char* g = getenv("YGO_DEDUP")) g_dedup = std::string(g) != "0";
+        if (const char* g = getenv("YGO_AUTO_STEP")) g_auto_step = std::string(g) != "0";
+        if (const char* g = getenv("YGO_SET_SPELLS")) g_set_spells = std::string(g) != "0";
+        if (const char* g = getenv("YGO_SIMS_PER_CAND")) g_sims_per_cand = atoi(g);
+        if (const char* g = getenv("YGO_PRIOR_MIX")) g_prior_mix = atof(g);
+        if (const char* g = getenv("YGO_TRANSPOSE")) g_transpose = std::string(g) != "0";
+        if (const char* g = getenv("YGO_EXPAND_ALL")) g_expand_all = std::string(g) == "1";
+        if (const char* g = getenv("YGO_PARK")) g_park = std::string(g) == "1";
+        if (const char* g = getenv("YGO_POOL")) g_pool = std::max(2, atoi(g));
+        g_cache_dir = r.str();
+        uint32_t n = r.u32();
+        for (uint32_t i = 0; i < n; i++) {
+          CardRow c; c.code = r.u32(); c.alias = r.u32(); c.type = r.u32(); c.level_raw = r.u32(); c.attribute = r.u32();
+          c.race = r.u64(); c.atk = r.i32(); c.def = r.i32(); c.setcode = r.u64(); g_cards[c.code] = c;
+        }
+        n = r.u32(); for (uint32_t i = 0; i < n; i++) { uint32_t code = r.u32(); uint16_t idx = r.u16(); g_vocab[code] = idx; }
+        n = r.u32(); for (uint32_t i = 0; i < n; i++) { std::string k = r.str(); g_scripts[k] = r.str(); }
+        break; }
+      case C_NEW_DUEL: {
+        delete duel; duel = new Duel();
+        ok = setup_duel(*duel, r, err); break; }
+      case C_REPLAY: {
+        delete duel; duel = new Duel();
+        ok = setup_duel(*duel, r, err);
+        if (ok) {
+          uint32_t n = r.u32();
+          for (uint32_t i = 0; i < n && ok; i++) {
+            std::vector<uint8_t> resp = r.bytes();
+            if (!duel->next_request(err)) { if (!err.empty()) ok = false; break; }
+            duel->respond(resp);
+          }
+          if (ok) { duel->next_request(err); if (!err.empty()) ok = false; }
+        }
+        break; }
+      case C_NEXT: {
+        if (!duel) { ok = false; err = "no duel"; break; }
+        // idempotent: REPLAY already advanced to the pending request, and
+        // processing again would answer it with a stale response buffer
+        if (!duel->has_request && !duel->finished) { duel->next_request(err); if (!err.empty()) { ok = false; break; } }
+        info_block(*duel, reply); break; }
+      case C_RESPOND: {
+        if (!duel) { ok = false; err = "no duel"; break; }
+        duel->respond(r.bytes()); break; }
+      case C_STEP: case C_OBSERVE: {
+        if (!duel) { ok = false; err = "no duel"; break; }
+        std::vector<uint8_t> stepr; if (tag == C_STEP) stepr = r.bytes();
+        Opts o = read_opts(r);
+        if (tag == C_STEP) { duel->respond(stepr); duel->next_request(err); if (!err.empty()) { ok = false; break; }
+          if (auto_advance(*duel, o, err) < 0) { ok = false; break; } }
+        ok = observe(*duel, o, reply, err); break; }
+      case C_KEY: {
+        if (!duel) { ok = false; err = "no duel"; break; }
+        uint8_t key[16]; duel->state_key(key); reply.raw(key, 16); break; }
+      case C_ADVANCE: {   // the game played these responses since the tree's root: advance the root duel, walk the tree
+        if (!duel) { ok = false; err = "no duel"; break; }
+        uint32_t n = r.u32();
+        for (uint32_t i = 0; i < n && ok; i++) {
+          std::vector<uint8_t> resp = r.bytes(); g_tree.unconsumed.push_back(resp);
+          if (!duel->has_request && !duel->finished) { duel->next_request(err); if (!err.empty()) { ok = false; break; } }
+          duel->respond(resp); duel->next_request(err); if (!err.empty()) { ok = false; break; }
+        }
+        if (!ok) { g_tree.unpark_all(); g_tree.T.clear(); g_tree.by_key.clear(); g_tree.root = -1; g_tree.unconsumed.clear(); break; }
+        reply.i8(g_tree.reroot()); break; }
+      case C_SEARCH: {
+        if (!duel) { ok = false; err = "no duel"; break; }
+        SearchCfg& c = g_tree.cfg; g_root_duel = duel; if (g_park) { ensure_pool(); g_tree.init_slots(); }
+        c.sims = r.u16(); c.m = r.u8(); c.cap = r.u8(); c.seed = r.u64(); c.eval_version = r.i8(); c.explore = r.u8(); c.mode = r.u8();
+        c.record_children = r.u8(); c.want_root_enc = r.u8(); c.max_depth = r.u16();
+        g_tree.rng.seed(c.seed); g_tree.fd = fd; g_tree.sims = g_tree.forks = g_tree.rejected = g_tree.transpositions = 0;
+        g_timers = SearchTimers(); double t_search0 = now_us();
+        Opts& o = g_opts; o.cap = c.cap; o.seed = c.seed; o.eval_version = c.eval_version; o.want_encode = (c.mode == 1) || c.want_root_enc || c.record_children; o.want_players = false;
+        if (!duel->has_request && !duel->finished) { duel->next_request(err); if (!err.empty()) { ok = false; break; } }
+        Buf ob; if (!observe(*duel, o, ob, err)) { ok = false; break; }
+        Obs obs; parse_observe(ob.d, obs);
+        // root: reuse the rerooted node when it is the same decision, else a fresh node
+        int rt = -1;
+        if (g_tree.root >= 0 && g_tree.unconsumed.empty()) {
+          SNode& R = g_tree.T[g_tree.root];
+          if (!R.terminal && R.has_key && memcmp(R.key, obs.key, 16) == 0 && R.responses == obs.cands && R.visits > 0) rt = g_tree.root;
+        }
+        bool keep_tree = rt >= 0;
+        if (!keep_tree) {
+          if (!g_tree.unconsumed.empty() && g_tree.root >= 0 && obs.cands.size() == 1) {
+            // a forced prompt inside the reused tree's run: answer it, keep the tree
+            SNode n; n.player = obs.player; n.responses = obs.cands; n.children.assign(1, -1); n.msg = obs.msg; n.raw = obs.raw; n.has_key = true; memcpy(n.key, obs.key, 16); n.heur_raw = obs.heur; n.heur = std::tanh(obs.heur); n.leaf_value = n.heur;
+            std::vector<SNode> one{n}; Tree tmp; tmp.T = one; tmp.root = 0; tmp.serialize(reply, 0); break;
+          }
+          g_tree.unpark_all(); g_tree.T.clear(); g_tree.by_key.clear(); g_tree.unconsumed.clear();
+          rt = g_tree.make_node(obs, 0); g_tree.root = rt;
+          if (g_tree.T[rt].has_key) { std::array<uint8_t, 16> kk; memcpy(kk.data(), g_tree.T[rt].key, 16); g_tree.by_key.emplace(kk, rt); }
+        } else { SNode& R = g_tree.T[rt]; if (o.want_encode && obs.has_enc) { R.has_enc = true; R.enc = obs.enc; } R.msg = obs.msg; R.raw = obs.raw; }
+        SNode& R = g_tree.T[rt];
+        if (R.terminal || R.responses.size() <= 1) { g_tree.serialize(reply, R.responses.empty() ? -1 : 0); break; }
+        if (R.pending_eval) { Tree::Descent d0; d0.child = rt; d0.needs_eval = true; std::vector<Tree::Descent> v{d0}; if (!g_tree.eval_pending(v, err)) { ok = false; break; } }
+        int best = g_tree.run(rt, c.sims, err);
+        if (best < 0) { ok = false; break; }
+        g_timers.total = now_us() - t_search0;
+        g_tree.serialize(reply, best); break; }
+      case C_SNAPSHOT: { if (!duel) { ok = false; err = "no duel"; break; } snapshot_block(*duel, reply); break; }
+      case C_INFO: { if (!duel) { ok = false; err = "no duel"; break; } info_block(*duel, reply); break; }
+      case C_CLONE: case C_CLONE_STEP: {
+        std::string path = r.str(); std::vector<uint8_t> token = r.bytes();
+        pid_t pid = fork();
+        if (pid == 0) {
+          close(fd);
+          int nfd = connect_unix(path);
+          if (nfd < 0) _exit(1);
+          Buf hello; hello.bytes(token); hello.u32(getpid());
+          bool sok = true; std::string serr;
+          if (tag == C_CLONE_STEP) {
+            std::vector<uint8_t> resp = r.bytes(); Opts o = read_opts(r);
+            Buf ob;
+            if (!duel) { sok = false; serr = "no duel"; }
+            else { duel->respond(resp); duel->next_request(serr); if (!serr.empty()) sok = false;
+              else if (auto_advance(*duel, o, serr) < 0) sok = false; else sok = observe(*duel, o, ob, serr); }
+            hello.u8(1); hello.u8(sok); if (sok) hello.raw(ob.d.data(), ob.d.size()); else hello.bytes((const uint8_t*)serr.data(), serr.size());
+          } else hello.u8(0);
+          if (!send_msg(nfd, RP_HELLO, hello)) _exit(1);
+          fd = nfd;  // serve on the new connection
+          continue;
+        }
+        if (pid < 0) { ok = false; err = "fork failed"; break; }
+        reply.u32(pid); break; }
+      default: ok = false; err = "unknown command " + std::to_string(tag);
+    }
+    if (ok) { if (!send_msg(fd, RP_OK, reply)) break; }
+    else { Buf e; e.bytes((const uint8_t*)err.data(), err.size()); if (!send_msg(fd, RP_ERR, e)) break; }
+  }
+  delete duel;
+  _exit(0);
+}
