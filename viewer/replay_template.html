@@ -188,7 +188,8 @@ tr.pvrow:hover{background:none}
         <button id="prev" title="previous decision">◀</button>
         <button id="play" class="primary">Play</button>
         <button id="next" title="next decision">▶</button>
-        <button id="nextturn" title="next turn">turn ▶</button>
+        <button id="prevturn" title="previous turn (shift+T)">◀ turn</button>
+        <button id="nextturn" title="next turn (T)">turn ▶</button>
         <button id="nextbig" title="next contested decision">contested ▶</button>
         <span class="pos" id="pos"></span>
       </div>
@@ -420,7 +421,7 @@ function renderPanel(s){
   const a = s.analysis;
   if (a && a.candidates.length) {
     const t = el("table","cands"); const maxv = Math.max(1, ...a.candidates.map(c=>c.visits));
-    t.innerHTML = `<thead><tr><th>candidate</th><th>prior</th><th>visits</th><th>value</th><th>π</th></tr></thead>`;
+    t.innerHTML = `<thead><tr><th>candidate</th><th>prior</th><th>visits</th><th>value</th><th style="text-transform:none" title="improved policy: the search's move distribution, what the trainer learns from">π (improved policy)</th></tr></thead>`;
     const tb = el("tbody");
     [...a.candidates].sort((x,y)=>y.visits-x.visits || y.prior-x.prior).forEach(c => {
       const tr = el("tr", c.chosen ? "chosen" : "");
@@ -530,8 +531,11 @@ document.getElementById("prev").onclick = () => go(step-1);
 document.getElementById("next").onclick = () => go(step+1);
 document.getElementById("play").onclick = togglePlay;
 document.getElementById("nextturn").onclick = () => nextInteresting((s,i) => s.turn !== R.data.steps[step].turn);
+// previous turn: the first decision of the turn before the current one
+function prevTurn(){ const st = R.data.steps, t = st[step].turn; let i = step; while (i > 0 && st[i].turn === t) i--; const t2 = st[i].turn; while (i > 0 && st[i-1].turn === t2) i--; go(i); }
+document.getElementById("prevturn").onclick = prevTurn;
 document.getElementById("nextbig").onclick = () => nextInteresting(s => contested(s));
-document.addEventListener("keydown", ev => { if (ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return; if (ev.key === "ArrowRight") go(step+1); else if (ev.key === "ArrowLeft") go(step-1); else if (ev.key === " ") { ev.preventDefault(); togglePlay(); } else if (ev.key === "t") nextInteresting((s,i)=>s.turn!==R.data.steps[step].turn); else if (ev.key === "c") nextInteresting(s=>contested(s)); });
+document.addEventListener("keydown", ev => { if (ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return; if (ev.key === "ArrowRight") go(step+1); else if (ev.key === "ArrowLeft") go(step-1); else if (ev.key === " ") { ev.preventDefault(); togglePlay(); } else if (ev.key === "T") prevTurn(); else if (ev.key === "t") nextInteresting((s,i)=>s.turn!==R.data.steps[step].turn); else if (ev.key === "c") nextInteresting(s=>contested(s)); });
 let start = 0;
 const hashKey = (location.hash.match(/g=([^&]+)/) || [])[1];
 const hashIdx = hashKey ? DATA.replays.findIndex(r => r.key === decodeURIComponent(hashKey)) : -1;
