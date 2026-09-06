@@ -158,10 +158,24 @@ def main():
     aux = AuxHeads(args.dim).to(device)
     if args.init:
         ckpt = torch.load(args.init, map_location=device)
-        net.load_state_dict(ckpt["model"])
+        # partial warm start: keep every weight whose name and shape still
+        # match (trunk, embeddings, value head), so a head change (--pointer,
+        # --action-tokens) or a resized net does not throw the run back to
+        # scratch; the new parameters start fresh
+        own = net.state_dict()
+        keep = {k: v for k, v in ckpt["model"].items()
+                if k in own and own[k].shape == v.shape}
+        missing = [k for k in own if k not in keep]
+        dropped = [k for k in ckpt["model"] if k not in keep]
+        net.load_state_dict(keep, strict=False)
         if "aux" in ckpt:
-            aux.load_state_dict(ckpt["aux"])
-        print(f"warm-started from {args.init}")
+            try:
+                aux.load_state_dict(ckpt["aux"])
+            except RuntimeError:
+                print("aux heads re-initialised (shape change)")
+        print(f"warm-started from {args.init}: {len(keep)} tensors kept, "
+              f"{len(missing)} new, {len(dropped)} dropped"
+              + (f"; new: {missing[:6]}" if missing else ""))
     params = list(net.parameters()) + list(aux.parameters())
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=1e-4)
 
