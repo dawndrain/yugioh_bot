@@ -27,6 +27,7 @@ import argparse
 import glob
 import os
 import sys
+import json
 import time
 
 import numpy as np
@@ -111,6 +112,10 @@ def main():
                     help="policy head attends over the contextual card tokens")
     ap.add_argument("--action-tokens", action="store_true",
                     help="candidate actions are tokens in the same transformer")
+    ap.add_argument("--log-every", type=int, default=0,
+                    help="every N training steps append the windowed train "
+                         "policy loss and a fixed-subset val loss to "
+                         "<out>.curve.jsonl (0 = off)")
     ap.add_argument("--value-weight", type=float, default=4.0)
     ap.add_argument("--aux-weight", type=float, default=0.5)
     ap.add_argument("--pol-sharpen", type=float, default=1.0)
@@ -246,6 +251,10 @@ def main():
                 "z": tensors["z"][b],
             }
 
+    curve = dict(step=0, epoch=0, win_p=0.0, win_n=0.0, t0=time.time())
+    val_sub = val_idx[:min(len(val_idx), 20000)]
+    curve_path = args.out + ".curve.jsonl"
+
     def run(indices, train):
         net.train(train)
         aux.train(train)
@@ -280,6 +289,20 @@ def main():
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+                if args.log_every:
+                    curve["step"] += 1
+                    curve["win_p"] += p_loss.item() * float(n_p)
+                    curve["win_n"] += float(n_p)
+                    if curve["step"] % args.log_every == 0:
+                        vp_, vv_, va_, vacc_, vvo_ = run(val_sub, False)
+                        net.train(True); aux.train(True)
+                        with open(curve_path, "a") as cf:
+                            cf.write(json.dumps(dict(
+                                step=curve["step"], epoch=curve["epoch"],
+                                train_p=curve["win_p"] / max(curve["win_n"], 1.0),
+                                val_p=vp_, val_acc=vacc_, val_v_outcome=vvo_,
+                                secs=round(time.time() - curve["t0"]))) + "\n")
+                        curve["win_p"] = curve["win_n"] = 0.0
             bsz = len(batch["policy"])
             with torch.no_grad():
                 pred = logits.argmax(-1)
@@ -323,6 +346,7 @@ def main():
             return run(indices, train)
 
     for epoch in range(args.epochs):
+        curve["epoch"] = epoch
         t0 = time.time()
         tp, tv, ta, tacc, tvo = run_safe(train_idx, True)
         vp, vv, va, vacc, vvo = run_safe(val_idx, False)
