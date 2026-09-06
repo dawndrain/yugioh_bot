@@ -109,6 +109,8 @@ def main():
     ap.add_argument("--layers", type=int, default=2)
     ap.add_argument("--pointer", action="store_true",
                     help="policy head attends over the contextual card tokens")
+    ap.add_argument("--action-tokens", action="store_true",
+                    help="candidate actions are tokens in the same transformer")
     ap.add_argument("--value-weight", type=float, default=4.0)
     ap.add_argument("--aux-weight", type=float, default=0.5)
     ap.add_argument("--pol-sharpen", type=float, default=1.0)
@@ -151,7 +153,8 @@ def main():
 
     vocab = Vocab(GoatPool(CardDatabase()))
     net = PolicyValueNet(len(vocab), dim=args.dim,
-                         layers=args.layers, pointer=args.pointer).to(device)
+                         layers=args.layers, pointer=args.pointer,
+                         action_tokens=args.action_tokens).to(device)
     aux = AuxHeads(args.dim).to(device)
     if args.init:
         ckpt = torch.load(args.init, map_location=device)
@@ -321,6 +324,7 @@ def main():
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     torch.save({"model": net.state_dict(), "aux": aux.state_dict(),
                 "dim": args.dim, "layers": args.layers, "pointer": args.pointer,
+                "action_tokens": args.action_tokens,
                 "vocab_size": len(vocab), "masked": args.mask,
                 "train_args": vars(args), "history": history,
                 "n_samples": int(n), "n_policy_rows":

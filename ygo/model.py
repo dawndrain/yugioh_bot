@@ -10,8 +10,16 @@ from .features import ACTION_CARDS, CARD_INT_COLS, MAX_CARDS
 
 class PolicyValueNet(nn.Module):
     def __init__(self, vocab_size, dim=128, heads=4, layers=2,
-                 n_zones=8, n_kinds=20, n_msgs=200, pointer=False):
+                 n_zones=8, n_kinds=20, n_msgs=200, pointer=False,
+                 action_tokens=False):
         super().__init__()
+        # action tokens: each candidate action is a token in the SAME
+        # transformer as the cards (after the global token and the cards), so
+        # it sees the board through every layer and its alternatives beside
+        # it; one logit is read off each action token. Cards and the global
+        # token never attend to actions, so the board representation (and the
+        # value head) does not depend on which prompt is open.
+        self.action_tokens = action_tokens
         # pointer head: each candidate action attends over the CONTEXTUAL card
         # tokens (the encoder output) instead of seeing only the static
         # embeddings of its cards plus one pooled state vector, so "attack the
@@ -38,6 +46,10 @@ class PolicyValueNet(nn.Module):
         self.action_mlp = nn.Sequential(
             nn.Linear(dim * (3 if pointer else 2), dim), nn.ReLU(),
             nn.Linear(dim, 1))
+        if action_tokens:
+            self.action_out = nn.Sequential(
+                nn.LayerNorm(dim), nn.Linear(dim, dim), nn.ReLU(),
+                nn.Linear(dim, 1))
         self.value_head = nn.Sequential(
             nn.Linear(dim, dim), nn.ReLU(), nn.Linear(dim, 1), nn.Tanh())
 
@@ -71,14 +83,29 @@ class PolicyValueNet(nn.Module):
         tokens = torch.cat([g, tokens], dim=1)
         pad = torch.cat([torch.zeros(B, 1, dtype=torch.bool,
                                      device=cards.device), card_pad], dim=1)
-        h = self.encoder(tokens, src_key_padding_mask=pad)
-        state_vec = h[:, 0]  # global token after attention
-
         a_cards = self.card_embed(actions[..., 3:3 + ACTION_CARDS]).sum(-2)
         a = (self.kind_embed(actions[..., 0])
              + self.msg_embed(actions[..., 1].clamp(max=199))
              + self.extra_proj(actions[..., 2:3].float() / 10.0)
              + a_cards)
+        if self.action_tokens:
+            A = a.shape[1]
+            n_state = tokens.shape[1]
+            seq = torch.cat([tokens, a], dim=1)
+            pad_all = torch.cat([pad, ~action_mask], dim=1)
+            # rows = queries, cols = keys; True = blocked: state rows may not
+            # look at action columns, action rows see everything real
+            attn = torch.zeros(n_state + A, n_state + A, dtype=torch.bool,
+                               device=cards.device)
+            attn[:n_state, n_state:] = True
+            h_all = self.encoder(seq, mask=attn, src_key_padding_mask=pad_all)
+            state_vec = h_all[:, 0]
+            logits = self.action_out(h_all[:, n_state:]).squeeze(-1)
+            logits = logits.masked_fill(~action_mask, float("-inf"))
+            value = self.value_head(state_vec).squeeze(-1)
+            return logits, value, state_vec
+        h = self.encoder(tokens, src_key_padding_mask=pad)
+        state_vec = h[:, 0]  # global token after attention
         if self.pointer:
             att, _ = self.act_attn(self.act_norm(a), h, h,
                                    key_padding_mask=pad, need_weights=False)

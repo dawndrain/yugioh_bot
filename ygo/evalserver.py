@@ -118,7 +118,8 @@ def serve(args):
                              else "cpu")
     ckpt = torch.load(args.model, map_location="cpu")
     net = PolicyValueNet(ckpt["vocab_size"], dim=ckpt["dim"],
-                         layers=ckpt["layers"], pointer=ckpt.get("pointer", False)).to(device)
+                         layers=ckpt["layers"], pointer=ckpt.get("pointer", False),
+                         action_tokens=ckpt.get("action_tokens", False)).to(device)
     net.load_state_dict(ckpt["model"])
     net.eval()
     masked = bool(ckpt.get("masked", False))
