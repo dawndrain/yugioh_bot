@@ -338,8 +338,13 @@ struct Duel {
 static bool is_normal_spell(uint32_t code);
 static bool is_equip_spell(uint32_t code);
 static const double SET_DEAD_W = 0.3;  // v7: a set equip / set normal spell is worth this much of a card (mirrors ygo.state)
+static bool card_type_has(uint32_t code, uint32_t bit) { auto it = g_cards.find(code); return it != g_cards.end() && (it->second.type & bit); }
+static const double SET_LIVE_W = 1.0;     // v8: a set trap / quick-play is a whole card (mirrors ygo.state)
+static const double FLIP_SET_BONUS = 0.3; // v8: face-down flip-effect monster = face-up value + this
 static double monster_value(const Card& c, int version) {
   bool face_up = c.position & 0x5;
+  if (version >= 8 && !face_up && card_type_has(c.code, 0x200000))
+    return 1.0 + std::max(c.defense, 0) / 3000.0 + FLIP_SET_BONUS;
   if (version >= 4) {
     // v4: a token is worth a quarter of a card; real monsters keep v3
     auto it = g_cards.find(c.code);
@@ -377,8 +382,10 @@ static double heuristic_eval(const PlayerState ps[2], int me, int version) {
     double material = 0.0;
     for (const Card& c : ps[pid].mzone) if (c.exists) material += monster_value(c, version);
     for (const Card& c : ps[pid].szone) if (c.exists) {
-      bool dead_set = version >= 7 && !(c.position & 0x5) && (is_equip_spell(c.code) || is_normal_spell(c.code));
-      material += dead_set ? SET_DEAD_W : szone_w;
+      bool fd = !(c.position & 0x5);
+      bool dead_set = version >= 7 && fd && (is_equip_spell(c.code) || is_normal_spell(c.code));
+      bool live_set = version >= 8 && fd && !dead_set && (card_type_has(c.code, 0x4) || card_type_has(c.code, 0x10000));
+      material += dead_set ? SET_DEAD_W : (live_set ? SET_LIVE_W : szone_w);
     }
     material += 1.0 * ps[pid].hand.size();
     score += sign * (material * card_w + (ps[pid].lp / 8000.0) * lp_w);

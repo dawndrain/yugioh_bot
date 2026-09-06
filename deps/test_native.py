@@ -140,7 +140,7 @@ def main():
                         h = qres[0]
                 if abs(h - obs["heur"]) > 1e-5:
                     print(f"game {g} dec {n} {type(req).__name__}: heur py={h:.5f} nat={obs['heur']:.5f}"); fails += 1
-                for ver in (3, 4, 5, 6, 7):
+                for ver in (3, 4, 5, 6, 7, 8):
                     obsv = nat.proc.observe(cap=10, seed=n, eval_version=ver)
                     hv = heuristic_eval(players, 0, version=ver)
                     if QUIESCE and not isinstance(req, (_M.SelectIdleCmd, _M.SelectBattleCmd)):

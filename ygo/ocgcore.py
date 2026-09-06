@@ -282,6 +282,13 @@ class CoreLib:
         _state.EQUIP_SPELL_CODES.update(
             cid for cid, row in self.db.cards.items()
             if row["type"] & 0x2 and row["type"] & 0x40000)
+        _state.TRAP_CODES.update(cid for cid, row in self.db.cards.items()
+                                 if row["type"] & 0x4)
+        _state.QUICK_SPELL_CODES.update(
+            cid for cid, row in self.db.cards.items()
+            if row["type"] & 0x2 and row["type"] & 0x10000)
+        _state.FLIP_CODES.update(cid for cid, row in self.db.cards.items()
+                                 if row["type"] & 0x200000)
         self.scripts = ScriptIndex(script_dirs)
         self.verbose_errors = verbose_errors
         self.log = []

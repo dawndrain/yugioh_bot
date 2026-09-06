@@ -165,12 +165,21 @@ TOKEN_CODES = set()  # filled by CoreLib from the card database (TYPE_TOKEN)
 NORMAL_SPELL_CODES = set()  # spells with no quick-play/continuous/equip/field/ritual bit
 EQUIP_SPELL_CODES = set()   # spells with the equip bit (0x40000)
 SET_DEAD_W = 0.3  # v7: a set equip or set normal spell is worth this much of a card (in hand it is 1.0)
+TRAP_CODES = set()          # traps (type bit 0x4)
+QUICK_SPELL_CODES = set()   # quick-play spells (0x10000)
+FLIP_CODES = set()          # flip-effect monsters (0x200000)
+SET_LIVE_W = 1.0   # v8: a set trap or quick-play is a whole card: it is where it wants to be
+FLIP_SET_BONUS = 0.3  # v8: a face-down flip-effect monster counts its face-up value plus this
 ALIAS = {}  # code -> alias (tokens of one card, errata copies): the canonical identity
 
 
 def _monster_value(card, version=1):
     if card is None:
         return 0.0
+    if version >= 8 and card.code in FLIP_CODES and not card.face_up:
+        # v8: a set flip-effect monster is worth its face-up value plus a
+        # bonus for the pending flip (Dawn: flip monsters should want to be set)
+        return 1.0 + max(card.defense, 0) / 3000.0 + FLIP_SET_BONUS
     if version >= 4 and card.code in TOKEN_CODES:
         # v4: a token is worth a quarter of a card (Dawn's rule); real
         # monsters keep the v3 valuation
@@ -222,6 +231,9 @@ def _szone_value(card, version, szone_w):
     if version >= 7 and not card.face_up and (
             card.code in EQUIP_SPELL_CODES or card.code in NORMAL_SPELL_CODES):
         return SET_DEAD_W
+    if version >= 8 and not card.face_up and (
+            card.code in TRAP_CODES or card.code in QUICK_SPELL_CODES):
+        return SET_LIVE_W
     return szone_w
 
 
