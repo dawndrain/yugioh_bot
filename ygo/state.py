@@ -201,6 +201,29 @@ def _monster_value(card, version=1):
 EXPOSURE_FLOOR = 1800  # v5: what a normal summon brings next turn (goat beaters)
 
 
+LETHAL_W = 0.5  # v9: the raw-score penalty when next turn's on-board damage reaches my LP
+
+
+def _threat(mine, theirs, floor=0):
+    """Battle damage (LP) the opponent's attack-position monsters could deal
+    next turn, uncapped: the sum of their ATK into an empty field, else the
+    excess of their best attacker over each of my attack-position monsters.
+    `floor`: the opponent is assumed to at least summon an 1800 beater."""
+    opp_atk = max((c.attack for c in theirs.mzone if c is not None
+                   and (c.position & 0x3)), default=0)
+    opp_atk = max(opp_atk, floor)
+    if not any(c is not None for c in mine.mzone):
+        opp_total = sum(max(c.attack, 0) for c in theirs.mzone
+                        if c is not None and (c.position & 0x3))
+        return max(opp_total, floor)
+    exp = 0
+    for c in mine.mzone:
+        if c is None or not (c.position & 0x3):
+            continue
+        exp += max(0, opp_atk - max(c.attack, 0))
+    return exp
+
+
 def _exposure(mine, theirs, floor=0):
     """v3: battle damage the opponent could take from my attack-position
     monsters next turn (their best ATK minus mine), and a direct hit when
@@ -264,4 +287,8 @@ def heuristic_eval(players, me, version=None):
         if v >= 3:
             score -= sign * 0.5 * lp_w * _exposure(
                 p, players[1 - pid], EXPOSURE_FLOOR if v >= 5 else 0)
+        if v >= 9 and _threat(p, players[1 - pid], EXPOSURE_FLOOR) >= p.lp:
+            # v9: lethal on board is a near-loss, not a few hundredths (the
+            # exposure term tops out at LP/8000 even when the damage kills)
+            score -= sign * LETHAL_W
     return score

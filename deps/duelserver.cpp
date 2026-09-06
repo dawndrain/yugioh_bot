@@ -422,6 +422,16 @@ static double monster_value(const Card& c, int version) {
   return 1.0 + stat / 3000.0;
 }
 static const int EXPOSURE_FLOOR = 1800;  // v5: the opponent at least summons a beater next turn (mirrors ygo.state)
+static const double LETHAL_W = 0.5;  // v9: raw-score penalty when next turn's on-board damage reaches my LP (mirrors ygo.state)
+static long threat(const PlayerState& mine, const PlayerState& theirs, int floor) {
+  int opp_atk = 0; long opp_total = 0; bool any_mine = false;
+  for (const Card& c : theirs.mzone) if (c.exists && (c.position & 0x3)) { opp_atk = std::max(opp_atk, c.attack); opp_total += std::max(c.attack, 0); }
+  opp_atk = std::max(opp_atk, floor); opp_total = std::max(opp_total, (long)floor);
+  for (const Card& c : mine.mzone) if (c.exists) any_mine = true;
+  if (!any_mine) return opp_total;
+  long exp = 0; for (const Card& c : mine.mzone) if (c.exists && (c.position & 0x3)) exp += std::max(0, opp_atk - std::max(c.attack, 0));
+  return exp;
+}
 static double exposure(const PlayerState& mine, const PlayerState& theirs, int floor) {
   int opp_atk = 0; long opp_total = 0; bool any_mine = false;
   for (const Card& c : theirs.mzone) if (c.exists && (c.position & 0x3)) { opp_atk = std::max(opp_atk, c.attack); opp_total += std::max(c.attack, 0); }
@@ -452,6 +462,7 @@ static double heuristic_eval(const PlayerState ps[2], int me, int version) {
     score += sign * (material * card_w + (ps[pid].lp / 8000.0) * lp_w);
     if ((int)ps[pid].deck.size() < 8) score -= sign * (8 - (int)ps[pid].deck.size()) * 0.03;
     if (version >= 3) score -= sign * 0.5 * lp_w * exposure(ps[pid], ps[1 - pid], version >= 5 ? EXPOSURE_FLOOR : 0);
+    if (version >= 9 && threat(ps[pid], ps[1 - pid], EXPOSURE_FLOOR) >= ps[pid].lp) score -= sign * LETHAL_W;
   }
   return score;
 }

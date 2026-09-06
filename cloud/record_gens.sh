@@ -8,7 +8,7 @@
 # like self-play. Search settings mirror the run (128 sims, 64/candidate cap,
 # native tree). Usage on the box:  nohup bash cloud/record_gens.sh runs/r9 &
 cd /root/yugioh_bot
-DIR=${1:-runs/r9}; EV=${EV:-8}; SIMS=${SIMS:-128}
+DIR=${1:-runs/r9}; EV=${EV:-9}; SIMS=${SIMS:-128}
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 YGO_PRIOR_MIX=${YGO_PRIOR_MIX:-0.1}
 export YGO_SIMS_PER_CAND=${YGO_SIMS_PER_CAND:-64} YGO_NATIVE_SEARCH=${YGO_NATIVE_SEARCH:-1} YGO_TRANSPOSE=${YGO_TRANSPOSE:-0}
 mkdir -p $DIR/replays
