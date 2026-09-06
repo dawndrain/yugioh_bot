@@ -1,0 +1,357 @@
+"""ctypes binding for edo9300/ygopro-core (OCG API v11).
+
+The core is a message-driven state machine: create a duel, register cards,
+then repeatedly call OCG_DuelProcess. It returns AWAITING when it needs a
+player decision; the accumulated message buffer (length-prefixed frames)
+describes everything that happened, with the final frame being the request.
+"""
+import ctypes
+import os
+import sqlite3
+from ctypes import (
+    CFUNCTYPE, POINTER, Structure, byref, c_char_p, c_int, c_int32,
+    c_uint8, c_uint16, c_uint32, c_uint64, c_void_p, cast, string_at,
+)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+DEFAULT_LIB = os.path.join(REPO, "deps", "libocgcore.dylib")
+if not os.path.exists(DEFAULT_LIB):  # linux (vast.ai) build
+    DEFAULT_LIB = os.path.join(REPO, "deps", "libocgcore.so")
+DEFAULT_CDBS = [
+    os.path.join(REPO, "deps", "BabelCDB", "cards.cdb"),
+    os.path.join(REPO, "deps", "BabelCDB", "cards-unofficial.cdb"),
+    os.path.join(REPO, "deps", "BabelCDB", "goat-entries.cdb"),
+]
+DEFAULT_SCRIPT_DIRS = [os.path.join(REPO, "deps", "CardScripts")]
+
+# ocgapi_types.h
+DUEL_CREATION_SUCCESS = 0
+DUEL_STATUS_END = 0
+DUEL_STATUS_AWAITING = 1
+DUEL_STATUS_CONTINUE = 2
+
+# ocgapi_constants.h (duel option flags)
+DUEL_TEST_MODE = 0x01
+DUEL_ATTACK_FIRST_TURN = 0x02
+DUEL_PSEUDO_SHUFFLE = 0x10
+DUEL_SIMPLE_AI = 0x40
+DUEL_MODE_MR1 = 0x100 | 0x200 | 0x400 | 0x40000 | 0x10000 | 0x80000
+DUEL_MODE_GOAT = (
+    DUEL_MODE_MR1 | 0x400000000 | 0x04 | 0x08 | 0x20 | 0x8000000
+    | 0x10000000 | 0x20000000 | 0x40000000 | 0x80000000
+    | 0x100000000 | 0x200000000
+)
+
+LOCATION_DECK = 0x01
+LOCATION_HAND = 0x02
+LOCATION_MZONE = 0x04
+LOCATION_SZONE = 0x08
+LOCATION_GRAVE = 0x10
+LOCATION_REMOVED = 0x20
+LOCATION_EXTRA = 0x40
+LOCATION_OVERLAY = 0x80
+
+POS_FACEUP_ATTACK = 0x1
+POS_FACEDOWN_ATTACK = 0x2
+POS_FACEUP_DEFENSE = 0x4
+POS_FACEDOWN_DEFENSE = 0x8
+
+TYPE_MONSTER = 0x1
+TYPE_SPELL = 0x2
+TYPE_TRAP = 0x4
+TYPE_FUSION = 0x40
+TYPE_LINK = 0x4000000
+TYPE_PENDULUM = 0x1000000
+
+QUERY_CODE = 0x1
+QUERY_POSITION = 0x2
+QUERY_LEVEL = 0x10
+QUERY_ATTACK = 0x100
+QUERY_DEFENSE = 0x200
+QUERY_END = 0x80000000
+
+
+class OCG_CardData(Structure):
+    _fields_ = [
+        ("code", c_uint32),
+        ("alias", c_uint32),
+        ("setcodes", POINTER(c_uint16)),
+        ("type", c_uint32),
+        ("level", c_uint32),
+        ("attribute", c_uint32),
+        ("race", c_uint64),
+        ("attack", c_int32),
+        ("defense", c_int32),
+        ("lscale", c_uint32),
+        ("rscale", c_uint32),
+        ("link_marker", c_uint32),
+    ]
+
+
+class OCG_Player(Structure):
+    _fields_ = [
+        ("startingLP", c_uint32),
+        ("startingDrawCount", c_uint32),
+        ("drawCountPerTurn", c_uint32),
+    ]
+
+
+DataReaderFn = CFUNCTYPE(None, c_void_p, c_uint32, POINTER(OCG_CardData))
+DataReaderDoneFn = CFUNCTYPE(None, c_void_p, POINTER(OCG_CardData))
+ScriptReaderFn = CFUNCTYPE(c_int, c_void_p, c_void_p, c_char_p)
+LogHandlerFn = CFUNCTYPE(None, c_void_p, c_char_p, c_int)
+
+
+class OCG_DuelOptions(Structure):
+    _fields_ = [
+        ("seed", c_uint64 * 4),
+        ("flags", c_uint64),
+        ("team1", OCG_Player),
+        ("team2", OCG_Player),
+        ("cardReader", DataReaderFn),
+        ("payload1", c_void_p),
+        ("scriptReader", ScriptReaderFn),
+        ("payload2", c_void_p),
+        ("logHandler", LogHandlerFn),
+        ("payload3", c_void_p),
+        ("cardReaderDone", DataReaderDoneFn),
+        ("payload4", c_void_p),
+        ("enableUnsafeLibraries", c_uint8),
+    ]
+
+
+class OCG_NewCardInfo(Structure):
+    _fields_ = [
+        ("team", c_uint8),
+        ("duelist", c_uint8),
+        ("code", c_uint32),
+        ("con", c_uint8),
+        ("loc", c_uint32),
+        ("seq", c_uint32),
+        ("pos", c_uint32),
+    ]
+
+
+class OCG_QueryInfo(Structure):
+    _fields_ = [
+        ("flags", c_uint32),
+        ("con", c_uint8),
+        ("loc", c_uint32),
+        ("seq", c_uint32),
+        ("overlay_seq", c_uint32),
+    ]
+
+
+class CardDatabase:
+    """In-memory card data from one or more .cdb sqlite files (later files
+    override earlier ones by id)."""
+
+    def __init__(self, paths=None):
+        self.cards = {}   # id -> dict row from datas
+        self.names = {}   # id -> name
+        for path in paths or DEFAULT_CDBS:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            cur = conn.execute(
+                "select id, ot, alias, setcode, type, atk, def, level,"
+                " race, attribute from datas")
+            for (cid, ot, alias, setcode, typ, atk, df, level, race,
+                 attribute) in cur:
+                self.cards[cid] = dict(
+                    id=cid, ot=ot, alias=alias, setcode=setcode, type=typ,
+                    atk=atk, def_=df, level=level, race=race,
+                    attribute=attribute)
+            for cid, name in conn.execute("select id, name from texts"):
+                self.names[cid] = name
+            conn.close()
+        self._setcode_arrays = {}  # keep alive for the data reader
+
+    def name(self, code):
+        return self.names.get(code, f"#{code}")
+
+    def fill(self, code, data):
+        """Populate an OCG_CardData struct for the engine's card reader."""
+        row = self.cards.get(code)
+        if row is None:
+            data.contents.code = 0
+            return
+        d = data.contents
+        d.code = row["id"]
+        d.alias = row["alias"]
+        d.type = row["type"] & 0xFFFFFFFF
+        d.attribute = row["attribute"] & 0xFFFFFFFF
+        d.race = row["race"] & 0xFFFFFFFFFFFFFFFF
+        d.attack = row["atk"]
+        level_raw = row["level"] & 0xFFFFFFFF
+        d.level = level_raw & 0xFF
+        d.lscale = (level_raw >> 24) & 0xFF
+        d.rscale = (level_raw >> 16) & 0xFF
+        if row["type"] & TYPE_LINK:
+            d.link_marker = row["def_"] & 0xFFFFFFFF
+            d.defense = 0
+        else:
+            d.link_marker = 0
+            d.defense = row["def_"]
+        arr = self._setcode_arrays.get(code)
+        if arr is None:
+            codes = []
+            sc = row["setcode"] & 0xFFFFFFFFFFFFFFFF
+            while sc:
+                if sc & 0xFFFF:
+                    codes.append(sc & 0xFFFF)
+                sc >>= 16
+            arr = (c_uint16 * (len(codes) + 1))(*codes, 0)
+            self._setcode_arrays[code] = arr
+        d.setcodes = cast(arr, POINTER(c_uint16))
+
+
+class ScriptIndex:
+    """Maps script basenames (e.g. c12345678.lua, utility.lua) to paths.
+
+    Scripts are precompiled to Lua bytecode with deps/luadump (built from
+    the same Lua sources as the core, so chunk format matches) and cached:
+    duel creation compiles constant.lua + utility.lua + every card script
+    into a fresh lua_State, and with MCTS forking duels constantly, parse
+    time dominates. Bytecode loads ~5x faster.
+    """
+
+    def __init__(self, dirs=None, luadump=None, cache_dir=None):
+        self.index = {}
+        for root_dir in dirs or DEFAULT_SCRIPT_DIRS:
+            for dirpath, _dirnames, filenames in os.walk(root_dir):
+                if ".git" in dirpath:
+                    continue
+                for fn in filenames:
+                    if fn.endswith(".lua") and fn not in self.index:
+                        self.index[fn] = os.path.join(dirpath, fn)
+        self.luadump = luadump or os.path.join(REPO, "deps", "luadump")
+        if not os.path.exists(self.luadump):
+            self.luadump = None
+        self.cache_dir = cache_dir or os.path.join(REPO, "deps",
+                                                   "luac_cache")
+        os.makedirs(self.cache_dir, exist_ok=True)
+        self._mem = {}  # basename -> bytes
+
+    def _compile(self, base, path):
+        cached = os.path.join(self.cache_dir, base + "c")
+        try:
+            if (os.path.exists(cached)
+                    and os.path.getmtime(cached) >= os.path.getmtime(path)):
+                with open(cached, "rb") as f:
+                    return f.read()
+            if self.luadump:
+                import subprocess
+                r = subprocess.run([self.luadump, path, cached],
+                                   capture_output=True)
+                if r.returncode == 0:
+                    with open(cached, "rb") as f:
+                        return f.read()
+        except OSError:
+            pass
+        with open(path, "rb") as f:
+            return f.read()  # fall back to source text
+
+    def read(self, name):
+        base = os.path.basename(name)
+        data = self._mem.get(base)
+        if data is not None:
+            return data
+        path = self.index.get(base)
+        if path is None:
+            return None
+        data = self._compile(base, path)
+        self._mem[base] = data
+        return data
+
+
+class CoreLib:
+    """Loaded libocgcore plus shared card DB and script index."""
+
+    def __init__(self, lib_path=None, cdb_paths=None, script_dirs=None,
+                 verbose_errors=True):
+        self.lib = ctypes.CDLL(lib_path or DEFAULT_LIB)
+        self.db = CardDatabase(cdb_paths)
+        from . import state as _state
+        _state.TOKEN_CODES.update(cid for cid, row in self.db.cards.items()
+                                  if row["type"] & 0x4000)
+        _state.ALIAS.update((cid, row["alias"]) for cid, row in self.db.cards.items()
+                            if row["alias"])
+        _state.NORMAL_SPELL_CODES.update(
+            cid for cid, row in self.db.cards.items()
+            if row["type"] & 0x2 and not row["type"] & 0xF0080)
+        _state.EQUIP_SPELL_CODES.update(
+            cid for cid, row in self.db.cards.items()
+            if row["type"] & 0x2 and row["type"] & 0x40000)
+        self.scripts = ScriptIndex(script_dirs)
+        self.verbose_errors = verbose_errors
+        self.log = []
+        self._configure_prototypes()
+        self._make_callbacks()
+
+    def _configure_prototypes(self):
+        lib = self.lib
+        lib.OCG_CreateDuel.argtypes = [POINTER(c_void_p),
+                                       POINTER(OCG_DuelOptions)]
+        lib.OCG_CreateDuel.restype = c_int
+        lib.OCG_DestroyDuel.argtypes = [c_void_p]
+        lib.OCG_DuelNewCard.argtypes = [c_void_p, POINTER(OCG_NewCardInfo)]
+        lib.OCG_StartDuel.argtypes = [c_void_p]
+        lib.OCG_DuelProcess.argtypes = [c_void_p]
+        lib.OCG_DuelProcess.restype = c_int
+        lib.OCG_DuelGetMessage.argtypes = [c_void_p, POINTER(c_uint32)]
+        lib.OCG_DuelGetMessage.restype = c_void_p
+        lib.OCG_DuelSetResponse.argtypes = [c_void_p, c_void_p, c_uint32]
+        lib.OCG_LoadScript.argtypes = [c_void_p, c_char_p, c_uint32,
+                                       c_char_p]
+        lib.OCG_LoadScript.restype = c_int
+        lib.OCG_DuelQueryCount.argtypes = [c_void_p, c_uint8, c_uint32]
+        lib.OCG_DuelQueryCount.restype = c_uint32
+        lib.OCG_DuelQuery.argtypes = [c_void_p, POINTER(c_uint32),
+                                      POINTER(OCG_QueryInfo)]
+        lib.OCG_DuelQuery.restype = c_void_p
+        lib.OCG_DuelQueryLocation.argtypes = [c_void_p, POINTER(c_uint32),
+                                              POINTER(OCG_QueryInfo)]
+        lib.OCG_DuelQueryLocation.restype = c_void_p
+        lib.OCG_DuelQueryField.argtypes = [c_void_p, POINTER(c_uint32)]
+        lib.OCG_DuelQueryField.restype = c_void_p
+
+    def _make_callbacks(self):
+        # Keep references on self: ctypes callbacks must outlive the duel.
+        def card_reader(_payload, code, data):
+            self.db.fill(code, data)
+
+        def card_reader_done(_payload, _data):
+            pass
+
+        def script_reader(_payload, duel, name):
+            content = self.scripts.read(name.decode())
+            if content is None:
+                return 0
+            return self.lib.OCG_LoadScript(duel, content, len(content), name)
+
+        def log_handler(_payload, message, log_type):
+            entry = (log_type, message.decode(errors="replace"))
+            self.log.append(entry)
+            if self.verbose_errors:
+                print(f"[core log {log_type}] {entry[1]}")
+
+        self._card_reader = DataReaderFn(card_reader)
+        self._card_reader_done = DataReaderDoneFn(card_reader_done)
+        self._script_reader = ScriptReaderFn(script_reader)
+        self._log_handler = LogHandlerFn(log_handler)
+
+    def make_options(self, seed, flags, lp=8000, draw_start=5, draw_turn=1):
+        opts = OCG_DuelOptions()
+        for i in range(4):
+            opts.seed[i] = seed[i]
+        opts.flags = flags
+        for team in (opts.team1, opts.team2):
+            team.startingLP = lp
+            team.startingDrawCount = draw_start
+            team.drawCountPerTurn = draw_turn
+        opts.cardReader = self._card_reader
+        opts.scriptReader = self._script_reader
+        opts.logHandler = self._log_handler
+        opts.cardReaderDone = self._card_reader_done
+        opts.enableUnsafeLibraries = 1
+        return opts

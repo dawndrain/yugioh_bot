@@ -335,6 +335,9 @@ struct Duel {
 };
 
 // ------------------------------------------------------- heuristic -------
+static bool is_normal_spell(uint32_t code);
+static bool is_equip_spell(uint32_t code);
+static const double SET_DEAD_W = 0.3;  // v7: a set equip / set normal spell is worth this much of a card (mirrors ygo.state)
 static double monster_value(const Card& c, int version) {
   bool face_up = c.position & 0x5;
   if (version >= 4) {
@@ -373,8 +376,10 @@ static double heuristic_eval(const PlayerState ps[2], int me, int version) {
     double sign = pid == me ? 1.0 : -1.0;
     double material = 0.0;
     for (const Card& c : ps[pid].mzone) if (c.exists) material += monster_value(c, version);
-    int sz = 0; for (const Card& c : ps[pid].szone) if (c.exists) sz++;
-    material += szone_w * sz;
+    for (const Card& c : ps[pid].szone) if (c.exists) {
+      bool dead_set = version >= 7 && !(c.position & 0x5) && (is_equip_spell(c.code) || is_normal_spell(c.code));
+      material += dead_set ? SET_DEAD_W : szone_w;
+    }
     material += 1.0 * ps[pid].hand.size();
     score += sign * (material * card_w + (ps[pid].lp / 8000.0) * lp_w);
     if ((int)ps[pid].deck.size() < 8) score -= sign * (8 - (int)ps[pid].deck.size()) * 0.03;
@@ -613,6 +618,10 @@ static inline uint32_t rd_u32(const Resp& r, size_t off) { uint32_t v = 0; if (o
 static bool is_normal_spell(uint32_t code) {
   auto it = g_cards.find(code); if (it == g_cards.end()) return false;
   uint32_t t = it->second.type; return (t & 0x2) && !(t & 0xF0080);
+}
+static bool is_equip_spell(uint32_t code) {
+  auto it = g_cards.find(code); if (it == g_cards.end()) return false;
+  uint32_t t = it->second.type; return (t & 0x2) && (t & 0x40000);
 }
 static void mzone_positions(OCG_Duel d, std::vector<Card> mz[2]) {
   for (int p = 0; p < 2; p++) {
