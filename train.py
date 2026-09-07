@@ -112,6 +112,10 @@ def main():
                     help="policy head attends over the contextual card tokens")
     ap.add_argument("--action-tokens", action="store_true",
                     help="candidate actions are tokens in the same transformer")
+    ap.add_argument("--card-unembed", action="store_true",
+                    help="add a (kind x card) unembedding term to each logit")
+    ap.add_argument("--warmup-cosine", action="store_true",
+                    help="linear warmup over the first 2%% of steps, then cosine decay to 5%% of --lr")
     ap.add_argument("--log-every", type=int, default=0,
                     help="every N training steps append the windowed train "
                          "policy loss and a fixed-subset val loss to "
@@ -159,7 +163,8 @@ def main():
     vocab = Vocab(GoatPool(CardDatabase()))
     net = PolicyValueNet(len(vocab), dim=args.dim,
                          layers=args.layers, pointer=args.pointer,
-                         action_tokens=args.action_tokens).to(device)
+                         action_tokens=args.action_tokens,
+                         card_unembed=args.card_unembed).to(device)
     aux = AuxHeads(args.dim).to(device)
     if args.init:
         ckpt = torch.load(args.init, map_location=device)
@@ -187,6 +192,14 @@ def main():
     idx = np.random.default_rng(0).permutation(n)
     n_val = max(min(n // 10, 5000), 1)
     val_idx, train_idx = idx[:n_val], idx[n_val:]
+    sched = None
+    if args.warmup_cosine:
+        import math
+        total = max(1, args.epochs * ((len(train_idx) + args.batch - 1) // args.batch))
+        warm = max(1, int(0.02 * total))
+        sched = torch.optim.lr_scheduler.LambdaLR(
+            opt, lambda st: (st + 1) / warm if st < warm else
+            0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * (st - warm) / max(1, total - warm))))
 
     # Keep the whole dataset on the training device and gather batches
     # there: building batches on the host (numpy fancy indexing + ten
@@ -289,6 +302,8 @@ def main():
                 opt.zero_grad()
                 loss.backward()
                 opt.step()
+                if sched is not None:
+                    sched.step()
                 if args.log_every:
                     curve["step"] += 1
                     curve["win_p"] += p_loss.item() * float(n_p)
@@ -363,6 +378,7 @@ def main():
     torch.save({"model": net.state_dict(), "aux": aux.state_dict(),
                 "dim": args.dim, "layers": args.layers, "pointer": args.pointer,
                 "action_tokens": args.action_tokens,
+                "card_unembed": args.card_unembed,
                 "vocab_size": len(vocab), "masked": args.mask,
                 "train_args": vars(args), "history": history,
                 "n_samples": int(n), "n_policy_rows":

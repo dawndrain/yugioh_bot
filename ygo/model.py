@@ -11,8 +11,18 @@ from .features import ACTION_CARDS, CARD_INT_COLS, MAX_CARDS
 class PolicyValueNet(nn.Module):
     def __init__(self, vocab_size, dim=128, heads=4, layers=2,
                  n_zones=8, n_kinds=20, n_msgs=200, pointer=False,
-                 action_tokens=False):
+                 action_tokens=False, card_unembed=False):
         super().__init__()
+        # card unembedding: a maximal-vocabulary output matrix U[kind, card]
+        # (AlphaZero-style, masked to the legal candidates) dotted with the
+        # state vector, added to the candidate's logit; gives every (kind,
+        # card) pair its own learned direction instead of a low-rank sum
+        self.card_unembed = card_unembed
+        self.n_kinds = n_kinds
+        if card_unembed:
+            self.unembed = nn.Embedding(n_kinds * vocab_size, dim)
+            nn.init.normal_(self.unembed.weight, std=0.02)
+            self.unembed_state = nn.Linear(dim, dim)
         # action tokens: each candidate action is a token in the SAME
         # transformer as the cards (after the global token and the cards), so
         # it sees the board through every layer and its alternatives beside
@@ -88,6 +98,12 @@ class PolicyValueNet(nn.Module):
              + self.msg_embed(actions[..., 1].clamp(max=199))
              + self.extra_proj(actions[..., 2:3].float() / 10.0)
              + a_cards)
+        ub = None
+        if self.card_unembed:
+            kind = actions[..., 0].clamp(max=self.n_kinds - 1)
+            first = actions[..., 3]  # the action's first card (0 = none)
+            u = self.unembed(kind * self.card_embed.num_embeddings + first)
+            ub = (u * self.unembed_state(tokens[:, 0]).unsqueeze(1)).sum(-1)
         if self.action_tokens:
             A = a.shape[1]
             n_state = tokens.shape[1]
@@ -101,6 +117,8 @@ class PolicyValueNet(nn.Module):
             h_all = self.encoder(seq, mask=attn, src_key_padding_mask=pad_all)
             state_vec = h_all[:, 0]
             logits = self.action_out(h_all[:, n_state:]).squeeze(-1)
+            if ub is not None:
+                logits = logits + ub
             logits = logits.masked_fill(~action_mask, float("-inf"))
             value = self.value_head(state_vec).squeeze(-1)
             return logits, value, state_vec
@@ -114,6 +132,8 @@ class PolicyValueNet(nn.Module):
         else:
             sa = torch.cat([a, state_vec.unsqueeze(1).expand_as(a)], dim=-1)
         logits = self.action_mlp(sa).squeeze(-1)
+        if ub is not None:
+            logits = logits + ub
         logits = logits.masked_fill(~action_mask, float("-inf"))
         value = self.value_head(state_vec).squeeze(-1)
         return logits, value, state_vec

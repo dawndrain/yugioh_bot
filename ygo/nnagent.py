@@ -25,7 +25,8 @@ class NetWrapper:
         assert ckpt["vocab_size"] == len(self.vocab)
         self.net = PolicyValueNet(ckpt["vocab_size"], dim=ckpt["dim"],
                                   layers=ckpt["layers"], pointer=ckpt.get("pointer", False),
-                         action_tokens=ckpt.get("action_tokens", False)).to(self.device)
+                         action_tokens=ckpt.get("action_tokens", False),
+                         card_unembed=ckpt.get("card_unembed", False)).to(self.device)
         self.net.load_state_dict(ckpt["model"])
         self.net.eval()
         self.masked = ckpt.get("masked", False)
