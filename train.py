@@ -116,6 +116,8 @@ def main():
                     help="AlphaStar-style pointer head: kind query dotted with the acted-on card's contextual token")
     ap.add_argument("--card-unembed", action="store_true",
                     help="add a (kind x card) unembedding term to each logit")
+    ap.add_argument("--warmup-const", action="store_true",
+                    help="linear warmup over the first 2%% of steps (at most 2000), then constant --lr")
     ap.add_argument("--warmup-cosine", action="store_true",
                     help="linear warmup over the first 2%% of steps, then cosine decay to 5%% of --lr")
     ap.add_argument("--log-every", type=int, default=0,
@@ -196,7 +198,12 @@ def main():
     n_val = max(min(n // 10, 5000), 1)
     val_idx, train_idx = idx[:n_val], idx[n_val:]
     sched = None
-    if args.warmup_cosine:
+    if args.warmup_const:
+        total = max(1, args.epochs * ((len(train_idx) + args.batch - 1) // args.batch))
+        warm = max(1, min(2000, int(0.02 * total)))
+        sched = torch.optim.lr_scheduler.LambdaLR(
+            opt, lambda st: min(1.0, (st + 1) / warm))
+    elif args.warmup_cosine:
         import math
         total = max(1, args.epochs * ((len(train_idx) + args.batch - 1) // args.batch))
         warm = max(1, int(0.02 * total))
