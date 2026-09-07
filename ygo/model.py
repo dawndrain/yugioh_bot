@@ -11,8 +11,19 @@ from .features import ACTION_CARDS, CARD_INT_COLS, MAX_CARDS
 class PolicyValueNet(nn.Module):
     def __init__(self, vocab_size, dim=128, heads=4, layers=2,
                  n_zones=8, n_kinds=20, n_msgs=200, pointer=False,
-                 action_tokens=False, card_unembed=False):
+                 action_tokens=False, card_unembed=False, strict_pointer=False):
         super().__init__()
+        # strict pointer (AlphaStar-style): the candidate's logit is a
+        # kind-specific query dotted with the CONTEXTUAL token of the card the
+        # action acts on (rows whose card code matches; several copies are
+        # averaged), plus a per-kind bias from the state for card-free actions.
+        # Nothing is learned per card code on the output side, so an unseen
+        # card is scored from its stats and context like any other.
+        self.strict_pointer = strict_pointer
+        if strict_pointer:
+            self.ptr_query = nn.Linear(dim, dim)   # from (kind + msg + state) to a query
+            self.ptr_key = nn.Linear(dim, dim)
+            self.ptr_bias = nn.Sequential(nn.Linear(dim * 2, dim), nn.ReLU(), nn.Linear(dim, 1))
         # card unembedding: a maximal-vocabulary output matrix U[kind, card]
         # (AlphaZero-style, masked to the legal candidates) dotted with the
         # state vector, added to the candidate's logit; gives every (kind,
@@ -104,6 +115,31 @@ class PolicyValueNet(nn.Module):
             first = actions[..., 3]  # the action's first card (0 = none)
             u = self.unembed(kind * self.card_embed.num_embeddings + first)
             ub = (u * self.unembed_state(tokens[:, 0]).unsqueeze(1)).sum(-1)
+        if self.strict_pointer:
+            h = self.encoder(tokens, src_key_padding_mask=pad)
+            state_vec = h[:, 0]
+            hc = h[:, 1:]                                   # [B, N, dim] contextual card tokens
+            codes = cards[..., 0]                           # [B, N]
+            act_codes = actions[..., 3:3 + ACTION_CARDS]    # [B, A, K]
+            # rows matching any of the action's cards (code 0 = no card)
+            match = (codes.unsqueeze(1).unsqueeze(-1) == act_codes.unsqueeze(2)) & (act_codes.unsqueeze(2) > 0)
+            match = match.any(-1) & ~card_pad.unsqueeze(1)  # [B, A, N]
+            w = match.float()
+            cnt = w.sum(-1, keepdim=True)
+            pointed = torch.einsum("ban,bnd->bad", w, hc) / cnt.clamp(min=1.0)
+            has_card = (cnt.squeeze(-1) > 0).float()
+            kind_vec = (self.kind_embed(actions[..., 0]) + self.msg_embed(actions[..., 1].clamp(max=199))
+                        + self.extra_proj(actions[..., 2:3].float() / 10.0))
+            q = self.ptr_query(kind_vec + state_vec.unsqueeze(1))
+            k = self.ptr_key(pointed)
+            dot = (q * k).sum(-1) / (q.shape[-1] ** 0.5)
+            bias = self.ptr_bias(torch.cat([kind_vec, state_vec.unsqueeze(1).expand_as(kind_vec)], -1)).squeeze(-1)
+            logits = bias + has_card * dot
+            if ub is not None:
+                logits = logits + ub
+            logits = logits.masked_fill(~action_mask, float("-inf"))
+            value = self.value_head(state_vec).squeeze(-1)
+            return logits, value, state_vec
         if self.action_tokens:
             A = a.shape[1]
             n_state = tokens.shape[1]

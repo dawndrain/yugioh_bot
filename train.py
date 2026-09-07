@@ -112,6 +112,8 @@ def main():
                     help="policy head attends over the contextual card tokens")
     ap.add_argument("--action-tokens", action="store_true",
                     help="candidate actions are tokens in the same transformer")
+    ap.add_argument("--strict-pointer", action="store_true",
+                    help="AlphaStar-style pointer head: kind query dotted with the acted-on card's contextual token")
     ap.add_argument("--card-unembed", action="store_true",
                     help="add a (kind x card) unembedding term to each logit")
     ap.add_argument("--warmup-cosine", action="store_true",
@@ -164,7 +166,8 @@ def main():
     net = PolicyValueNet(len(vocab), dim=args.dim,
                          layers=args.layers, pointer=args.pointer,
                          action_tokens=args.action_tokens,
-                         card_unembed=args.card_unembed).to(device)
+                         card_unembed=args.card_unembed,
+                         strict_pointer=args.strict_pointer).to(device)
     aux = AuxHeads(args.dim).to(device)
     if args.init:
         ckpt = torch.load(args.init, map_location=device)
@@ -379,6 +382,7 @@ def main():
                 "dim": args.dim, "layers": args.layers, "pointer": args.pointer,
                 "action_tokens": args.action_tokens,
                 "card_unembed": args.card_unembed,
+                "strict_pointer": args.strict_pointer,
                 "vocab_size": len(vocab), "masked": args.mask,
                 "train_args": vars(args), "history": history,
                 "n_samples": int(n), "n_policy_rows":

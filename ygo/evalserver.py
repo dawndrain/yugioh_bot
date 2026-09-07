@@ -120,7 +120,8 @@ def serve(args):
     net = PolicyValueNet(ckpt["vocab_size"], dim=ckpt["dim"],
                          layers=ckpt["layers"], pointer=ckpt.get("pointer", False),
                          action_tokens=ckpt.get("action_tokens", False),
-                         card_unembed=ckpt.get("card_unembed", False)).to(device)
+                         card_unembed=ckpt.get("card_unembed", False),
+                         strict_pointer=ckpt.get("strict_pointer", False)).to(device)
     net.load_state_dict(ckpt["model"])
     net.eval()
     masked = bool(ckpt.get("masked", False))
