@@ -11,8 +11,20 @@ from .features import ACTION_CARDS, CARD_INT_COLS, MAX_CARDS
 class PolicyValueNet(nn.Module):
     def __init__(self, vocab_size, dim=128, heads=4, layers=2,
                  n_zones=8, n_kinds=20, n_msgs=200, pointer=False,
-                 action_tokens=False, card_unembed=False, strict_pointer=False):
+                 action_tokens=False, card_unembed=False, strict_pointer=False,
+                 card_text=None, card_text_residual=False):
         super().__init__()
+        # card text: a FROZEN per-card text embedding (name, type, stats and
+        # effect text through a sentence-embedding model), projected into the
+        # model, replaces the learned per-code table, so a card outside the
+        # training decks gets a meaningful vector from its description alone.
+        # With card_text_residual a learned table is added on top.
+        self.card_text = card_text is not None
+        self.card_text_residual = card_text_residual
+        if card_text is not None:
+            ct = torch.as_tensor(card_text, dtype=torch.float32)
+            self.register_buffer("card_text_emb", ct)
+            self.card_text_proj = nn.Sequential(nn.Linear(ct.shape[1], dim), nn.GELU(), nn.Linear(dim, dim))
         # strict pointer (AlphaStar-style): the candidate's logit is a
         # kind-specific query dotted with the CONTEXTUAL token of the card the
         # action acts on (rows whose card code matches; several copies are
@@ -74,9 +86,16 @@ class PolicyValueNet(nn.Module):
         self.value_head = nn.Sequential(
             nn.Linear(dim, dim), nn.ReLU(), nn.Linear(dim, 1), nn.Tanh())
 
+    def _card_vec(self, codes):
+        """per-code vector: learned table, or frozen text projection (+ table)"""
+        if not self.card_text:
+            return self.card_embed(codes)
+        v = self.card_text_proj(self.card_text_emb[codes])
+        return v + self.card_embed(codes) if self.card_text_residual else v
+
     def _embed_cards(self, cards):
         # cards: [B, MAX_CARDS, CARD_INT_COLS] int
-        e = (self.card_embed(cards[..., 0])
+        e = (self._card_vec(cards[..., 0])
              + self.zone_embed(cards[..., 1])
              + self.ctrl_embed(cards[..., 2])
              + self.pos_embed(cards[..., 3])
@@ -104,7 +123,7 @@ class PolicyValueNet(nn.Module):
         tokens = torch.cat([g, tokens], dim=1)
         pad = torch.cat([torch.zeros(B, 1, dtype=torch.bool,
                                      device=cards.device), card_pad], dim=1)
-        a_cards = self.card_embed(actions[..., 3:3 + ACTION_CARDS]).sum(-2)
+        a_cards = self._card_vec(actions[..., 3:3 + ACTION_CARDS]).sum(-2)
         a = (self.kind_embed(actions[..., 0])
              + self.msg_embed(actions[..., 1].clamp(max=199))
              + self.extra_proj(actions[..., 2:3].float() / 10.0)

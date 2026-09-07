@@ -27,7 +27,9 @@ class NetWrapper:
                                   layers=ckpt["layers"], pointer=ckpt.get("pointer", False),
                          action_tokens=ckpt.get("action_tokens", False),
                          card_unembed=ckpt.get("card_unembed", False),
-                         strict_pointer=ckpt.get("strict_pointer", False)).to(self.device)
+                         strict_pointer=ckpt.get("strict_pointer", False),
+                         card_text=(ckpt["model"]["card_text_emb"] if "card_text_emb" in ckpt["model"] else None),
+                         card_text_residual=ckpt.get("card_text_residual", False)).to(self.device)
         self.net.load_state_dict(ckpt["model"])
         self.net.eval()
         self.masked = ckpt.get("masked", False)

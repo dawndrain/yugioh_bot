@@ -112,6 +112,10 @@ def main():
                     help="policy head attends over the contextual card tokens")
     ap.add_argument("--action-tokens", action="store_true",
                     help="candidate actions are tokens in the same transformer")
+    ap.add_argument("--card-text", default=None,
+                    help=".npy [vocab_size, d] frozen text embedding per card; replaces the learned card table")
+    ap.add_argument("--card-text-residual", action="store_true",
+                    help="with --card-text: also add the learned per-card table")
     ap.add_argument("--strict-pointer", action="store_true",
                     help="AlphaStar-style pointer head: kind query dotted with the acted-on card's contextual token")
     ap.add_argument("--card-unembed", action="store_true",
@@ -165,11 +169,16 @@ def main():
           f"masked={args.mask}; q_mix={args.q_mix} sharpen={args.pol_sharpen} smooth={args.pol_smooth}")
 
     vocab = Vocab(GoatPool(CardDatabase()))
+    card_text = np.load(args.card_text) if args.card_text else None
     net = PolicyValueNet(len(vocab), dim=args.dim,
                          layers=args.layers, pointer=args.pointer,
                          action_tokens=args.action_tokens,
                          card_unembed=args.card_unembed,
-                         strict_pointer=args.strict_pointer).to(device)
+                         strict_pointer=args.strict_pointer,
+                         card_text=card_text, card_text_residual=args.card_text_residual).to(device)
+    if card_text is not None:
+        print(f"card text embeddings {tuple(card_text.shape)} from {args.card_text}"
+              + (" + learned residual table" if args.card_text_residual else " (no learned per-card table)"))
     aux = AuxHeads(args.dim).to(device)
     if args.init:
         ckpt = torch.load(args.init, map_location=device)
@@ -390,6 +399,7 @@ def main():
                 "action_tokens": args.action_tokens,
                 "card_unembed": args.card_unembed,
                 "strict_pointer": args.strict_pointer,
+                "card_text": args.card_text, "card_text_residual": args.card_text_residual,
                 "vocab_size": len(vocab), "masked": args.mask,
                 "train_args": vars(args), "history": history,
                 "n_samples": int(n), "n_policy_rows":
