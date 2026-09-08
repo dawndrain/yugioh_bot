@@ -120,6 +120,9 @@ def main():
                     help="AlphaStar-style pointer head: kind query dotted with the acted-on card's contextual token")
     ap.add_argument("--card-unembed", action="store_true",
                     help="add a (kind x card) unembedding term to each logit")
+    ap.add_argument("--ema", type=float, default=0.0,
+                    help="keep an exponential moving average of the weights (decay per step, e.g. 0.999); "
+                         "validation and the saved model use the average (the raw weights are saved as model_raw)")
     ap.add_argument("--warmup-const", action="store_true",
                     help="linear warmup over the first 2%% of steps (at most 2000), then constant --lr")
     ap.add_argument("--warmup-cosine", action="store_true",
@@ -206,6 +209,25 @@ def main():
     idx = np.random.default_rng(0).permutation(n)
     n_val = max(min(n // 10, 5000), 1)
     val_idx, train_idx = idx[:n_val], idx[n_val:]
+    ema = None
+    if args.ema > 0:
+        import copy
+        ema = copy.deepcopy(net).eval()
+        for p_ in ema.parameters():
+            p_.requires_grad_(False)
+
+    def ema_update():
+        with torch.no_grad():
+            for pe, pn in zip(ema.parameters(), net.parameters()):
+                pe.mul_(args.ema).add_(pn.detach(), alpha=1.0 - args.ema)
+            for be, bn in zip(ema.buffers(), net.buffers()):
+                be.copy_(bn)
+
+    def swap_ema():
+        """swap the raw and averaged weights in place (call twice to restore)"""
+        with torch.no_grad():
+            for pe, pn in zip(ema.parameters(), net.parameters()):
+                tmp = pn.data.clone(); pn.data.copy_(pe.data); pe.data.copy_(tmp)
     sched = None
     if args.warmup_const:
         total = max(1, args.epochs * ((len(train_idx) + args.batch - 1) // args.batch))
@@ -323,6 +345,8 @@ def main():
                 opt.step()
                 if sched is not None:
                     sched.step()
+                if ema is not None:
+                    ema_update()
                 if args.log_every:
                     curve["step"] += 1
                     curve["win_p"] += p_loss.item() * float(n_p)
@@ -383,7 +407,11 @@ def main():
         curve["epoch"] = epoch
         t0 = time.time()
         tp, tv, ta, tacc, tvo = run_safe(train_idx, True)
+        if ema is not None:
+            swap_ema()
         vp, vv, va, vacc, vvo = run_safe(val_idx, False)
+        if ema is not None:
+            swap_ema()
         history.append(dict(epoch=epoch, train_p=tp, train_v=tv,
                             train_aux=ta, train_acc=tacc, val_p=vp,
                             val_v=vv, val_aux=va, val_acc=vacc,
@@ -394,7 +422,12 @@ def main():
               flush=True)
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    torch.save({"model": net.state_dict(), "aux": aux.state_dict(),
+    model_sd = net.state_dict()
+    raw_sd = None
+    if ema is not None:
+        raw_sd = {k: v.clone() for k, v in model_sd.items()}
+        model_sd = ema.state_dict()
+    torch.save({"model": model_sd, "model_raw": raw_sd, "aux": aux.state_dict(),
                 "dim": args.dim, "layers": args.layers, "pointer": args.pointer,
                 "action_tokens": args.action_tokens,
                 "card_unembed": args.card_unembed,
