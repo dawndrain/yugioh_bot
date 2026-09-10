@@ -43,8 +43,7 @@ from ygo.model import PolicyValueNet  # noqa: E402
 from ygo.ocgcore import CardDatabase  # noqa: E402
 
 
-def load_shards(dirs):
-    arrays = {}
+def list_shards(dirs):
     files = []
     for d in dirs:
         pat = d if d.endswith(".npz") else os.path.join(d, "*.npz")
@@ -54,6 +53,14 @@ def load_shards(dirs):
         files += found
     if not files:
         raise SystemExit(f"no shards under {dirs}")
+    return files
+
+
+def load_shards(dirs, files=None):
+    """Concatenate the shards under `dirs` (or exactly `files`) into arrays."""
+    arrays = {}
+    if files is None:
+        files = list_shards(dirs)
     n_legacy = 0
     for f in files:
         with np.load(f) as z:
@@ -83,6 +90,38 @@ def load_shards(dirs):
             del arrays[k]
     data = {k: np.concatenate(v) for k, v in arrays.items()}
     return data, files, n_legacy
+
+
+def prepare_arrays(data, args):
+    """Apply the training-time transforms to a loaded shard set (in place)."""
+    if args.mask:
+        from ygo.features import mask_hidden
+        data["cards"] = mask_hidden(data["cards"])
+    target = (1 - args.q_mix) * data["z"] + args.q_mix * data["root_q"]
+    data["vt"] = np.clip(target - data["heuristic"], -2, 2) / 2
+    if args.pol_sharpen != 1.0:
+        p = data["policy"] ** args.pol_sharpen
+        data["policy"] = (p / np.maximum(p.sum(-1, keepdims=True),
+                                         1e-9)).astype(np.float32)
+    data["cards_v"] = np.ascontiguousarray(data["cards"][..., 0].astype(np.int16))
+    data["cards_r"] = np.ascontiguousarray(data["cards"][..., 1:].astype(np.uint8))
+    del data["cards"]
+    return data
+
+
+TENSOR_KEYS = ["cards_v", "cards_r", "glob", "actions", "mask", "policy",
+               "has_policy", "vt", "wdl", "margin", "has_aux", "heuristic", "z"]
+
+
+def to_tensors(data, pin):
+    out = {}
+    for k in TENSOR_KEYS:
+        a = data[k]
+        if a.dtype == np.int32:
+            a = a.astype(np.int16)
+        t = torch.from_numpy(np.ascontiguousarray(a))
+        out[k] = t.pin_memory() if pin else t
+    return out
 
 
 class AuxHeads(nn.Module):
@@ -120,6 +159,9 @@ def main():
                     help="AlphaStar-style pointer head: kind query dotted with the acted-on card's contextual token")
     ap.add_argument("--card-unembed", action="store_true",
                     help="add a (kind x card) unembedding term to each logit")
+    ap.add_argument("--stream", type=int, default=0,
+                    help="stream training data: load this many shard files at a time "
+                         "(every 20th file is held out for validation); 0 = whole corpus in memory")
     ap.add_argument("--ema", type=float, default=0.0,
                     help="keep an exponential moving average of the weights (decay per step, e.g. 0.999); "
                          "validation and the saved model use the average (the raw weights are saved as model_raw)")
@@ -153,23 +195,34 @@ def main():
     device = args.device or ("mps" if torch.backends.mps.is_available()
                              else "cpu")
     torch.manual_seed(args.seed)
-    data, files, n_legacy = load_shards(args.data.split(","))
-    if args.mask:
-        from ygo.features import mask_hidden
-        data["cards"] = mask_hidden(data["cards"])
-    n = len(data["z"])
-    # value target: outcome / root_q mix, expressed as a residual over the
-    # heuristic, halved and clamped like the head's tanh range expects
-    target = (1 - args.q_mix) * data["z"] + args.q_mix * data["root_q"]
-    data["vt"] = np.clip(target - data["heuristic"], -2, 2) / 2
-    if args.pol_sharpen != 1.0:
-        p = data["policy"] ** args.pol_sharpen
-        data["policy"] = (p / np.maximum(p.sum(-1, keepdims=True),
-                                         1e-9)).astype(np.float32)
-    print(f"{n} samples from {len(files)} shards ({n_legacy} legacy rows); "
-          f"policy rows {int(data['has_policy'].sum())}, aux rows "
-          f"{int(data['has_aux'].sum())}; device={device}; "
-          f"masked={args.mask}; q_mix={args.q_mix} sharpen={args.pol_sharpen} smooth={args.pol_smooth}")
+    stream = args.stream > 0
+    if stream:
+        # streaming: every 20th shard file is held out for validation and kept
+        # in memory; training walks the rest in shuffled chunks of --stream
+        # files, so memory scales with the chunk, not the corpus
+        all_files = list_shards(args.data.split(","))
+        val_files = all_files[::20][:200]
+        train_files = [f for f in all_files if f not in set(val_files)]
+        n_rows = {}
+        for f in all_files:
+            with np.load(f) as z:
+                n_rows[f] = len(z["z"])
+        n_train = sum(n_rows[f] for f in train_files)
+        data, _, n_legacy = load_shards(None, files=val_files)
+        data = prepare_arrays(data, args)
+        n = n_train
+        print(f"streaming {n_train} training rows from {len(train_files)} shards in chunks of "
+              f"{args.stream} files; validation {len(data['z'])} rows from {len(val_files)} shards; "
+              f"device={device}; masked={args.mask}; q_mix={args.q_mix} sharpen={args.pol_sharpen} "
+              f"smooth={args.pol_smooth}", flush=True)
+    else:
+        data, files, n_legacy = load_shards(args.data.split(","))
+        n = len(data["z"])
+        n_pol_rows = int(data["has_policy"].sum()); n_aux_rows = int(data["has_aux"].sum())
+        data = prepare_arrays(data, args)
+        print(f"{n} samples from {len(files)} shards ({n_legacy} legacy rows); "
+              f"policy rows {n_pol_rows}, aux rows {n_aux_rows}; device={device}; "
+              f"masked={args.mask}; q_mix={args.q_mix} sharpen={args.pol_sharpen} smooth={args.pol_smooth}")
 
     vocab = Vocab(GoatPool(CardDatabase()))
     card_text = np.load(args.card_text) if args.card_text else None
@@ -206,9 +259,13 @@ def main():
     params = list(net.parameters()) + list(aux.parameters())
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=1e-4)
 
-    idx = np.random.default_rng(0).permutation(n)
-    n_val = max(min(n // 10, 5000), 1)
-    val_idx, train_idx = idx[:n_val], idx[n_val:]
+    if stream:
+        val_idx = np.arange(len(data["z"]))
+        train_idx = np.arange(n)   # only its length matters (schedules)
+    else:
+        idx = np.random.default_rng(0).permutation(n)
+        n_val = max(min(n // 10, 5000), 1)
+        val_idx, train_idx = idx[:n_val], idx[n_val:]
     ema = None
     if args.ema > 0:
         import copy
@@ -253,10 +310,7 @@ def main():
     # columns (zone, controller, position, level, atk/def buckets, all
     # < 256) as uint8. That is 8 bytes per card row instead of 14, so a
     # 2.4M-row window is ~3 GB and fits an 8 GB card.
-    data["cards_v"] = np.ascontiguousarray(data["cards"][..., 0].astype(np.int16))
-    data["cards_r"] = np.ascontiguousarray(data["cards"][..., 1:].astype(np.uint8))
-    del data["cards"]
-    keys = ["cards_v", "cards_r"] + keys
+    keys = TENSOR_KEYS
     tensors = {}
     tdev = device if device != "mps" else "cpu"  # mps int16 gather is slow
     if tdev == "cuda":
@@ -283,29 +337,42 @@ def main():
         tensors = {k: v.pin_memory() for k, v in tensors.items()}
     print(f"dataset tensors on {tdev}", flush=True)
 
-    def batches(indices, shuffle):
+    def batches(indices, shuffle, src=None):
+        src = tensors if src is None else src
         order = (np.random.permutation(indices) if shuffle else indices)
         for i in range(0, len(order), args.batch):
             b = torch.from_numpy(order[i:i + args.batch]).to(
-                tensors["cards_v"].device)
-            cards = torch.cat([tensors["cards_v"][b].long().unsqueeze(-1),
-                               tensors["cards_r"][b].long()], dim=-1)
+                src["cards_v"].device)
+            cards = torch.cat([src["cards_v"][b].long().unsqueeze(-1),
+                               src["cards_r"][b].long()], dim=-1)
             yield {
                 "cards": cards,
-                "glob": tensors["glob"][b],
-                "actions": tensors["actions"][b].long(),
-                "mask": tensors["mask"][b],
-                "policy": tensors["policy"][b],
-                "has_policy": tensors["has_policy"][b],
-                "vt": tensors["vt"][b],
-                "wdl": tensors["wdl"][b].long(),
-                "margin": tensors["margin"][b],
-                "has_aux": tensors["has_aux"][b],
-                "heur": tensors["heuristic"][b],
-                "z": tensors["z"][b],
+                "glob": src["glob"][b],
+                "actions": src["actions"][b].long(),
+                "mask": src["mask"][b],
+                "policy": src["policy"][b],
+                "has_policy": src["has_policy"][b],
+                "vt": src["vt"][b],
+                "wdl": src["wdl"][b].long(),
+                "margin": src["margin"][b],
+                "has_aux": src["has_aux"][b],
+                "heur": src["heuristic"][b],
+                "z": src["z"][b],
             }
 
     curve = dict(step=0, epoch=0, win_p=0.0, win_n=0.0, t0=time.time())
+    def stream_batches():
+        """one pass over the training shards, a chunk of files at a time"""
+        files = list(train_files)
+        np.random.shuffle(files)
+        for i in range(0, len(files), args.stream):
+            chunk, _, _ = load_shards(None, files=files[i:i + args.stream])
+            chunk = prepare_arrays(chunk, args)
+            ct = to_tensors(chunk, pin=(device == "cuda"))
+            del chunk
+            yield from batches(np.arange(len(ct["z"])), shuffle=True, src=ct)
+            del ct
+
     val_sub = val_idx[:min(len(val_idx), 20000)]
     curve_path = args.out + ".curve.jsonl"
 
@@ -314,8 +381,9 @@ def main():
         aux.train(train)
         tot = dict(p=0.0, v=0.0, a=0.0, acc=0.0, vo=0.0)
         n_pol, count = 0, 0
-        for batch in batches(indices, shuffle=train):
-            if str(tensors["cards_v"].device) != device:
+        source = stream_batches() if (stream and train) else batches(indices, shuffle=train)
+        for batch in source:
+            if str(batch["cards"].device) != device:
                 batch = {k: v.to(device, non_blocking=True)
                          for k, v in batch.items()}
             logits, value, sv = net.forward_full(
