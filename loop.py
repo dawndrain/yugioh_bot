@@ -251,6 +251,9 @@ def main():
         # 2. train on base corpus + window, warm-started
         window = [os.path.join(run_dir, f"gen{g}")
                   for g in range(max(0, gen - args.window + 1), gen + 1)]
+        # a generation may have a checkpoint but no self-play data (a net
+        # substituted from outside the loop): skip it instead of failing
+        window = [d for d in window if os.path.isdir(d)]
         data = [d for d in args.base_data.split(",") if d] + window
         out = os.path.join(run_dir, "models", f"gen{gen}.pt")
         cmd = [PY, "train.py", "--data", ",".join(data), "--epochs",
