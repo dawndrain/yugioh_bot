@@ -232,6 +232,8 @@ def main():
     ap.add_argument("--stack0", default=None, help="comma-separated card "
                     "names seat 0 is guaranteed to open with")
     ap.add_argument("--stack1", default=None)
+    ap.add_argument("--no-notes", action="store_true",
+                    help="do not show decks/notes/<deck>.txt to the pilots")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     out = play(args, log=lambda s: print(s, flush=True))

@@ -1,0 +1,24 @@
+Every Gladiator Beast that battled can "tag out" at the end of the Battle
+Phase: shuffle it into the Deck and Special Summon a different one, which
+then gets its "Special Summoned by a Gladiator Beast" effect. Pick the tag
+target for the effect you need right now:
+- Murmillo destroys a face-up monster. Bestiari destroys a Spell/Trap.
+- Darius revives a Gladiator Beast from your Graveyard (effects negated),
+  which gives you an extra body for a Fusion.
+- Laquari comes in at 2100 ATK; Hoplomus at 2400 DEF; Secutor, if it
+  survives a battle after being tagged in, brings out two more.
+Fusions need no Polymerization: shuffle the materials you control into the
+Deck during your Main Phase.
+- Gyzarus = Bestiari + any Gladiator Beast. It destroys up to 2 cards when
+  Summoned. After it battles it can return to the Extra Deck at the end of
+  the Battle Phase to Special Summon TWO Gladiator Beasts from the Deck.
+  That is usually right: e.g. Murmillo (kills their last monster) plus
+  Darius (revives Laquari or Bestiari), leaving three Gladiator Beasts.
+- Heraklinos = Laquari + 2 Gladiator Beasts. While it is face-up you can
+  discard a card to negate any Spell or Trap activation. With cards in
+  hand and Solemn Judgment set behind it, the opponent is nearly locked
+  out. Do not forget it exists: whenever you control Laquari and two other
+  Gladiator Beasts in your Main Phase, summoning Heraklinos is the line.
+Test Tiger tags a Gladiator Beast out without battling. Elemental HERO
+Prisma can send Bestiari or Laquari from the Deck to the Graveyard (for
+Darius to revive) and takes its name, so Prisma counts as that material.
