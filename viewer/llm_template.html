@@ -192,6 +192,7 @@ tr.pvrow:hover{background:none}
 .costs .c{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:.84rem;color:var(--ink2)}
 .costs .c b{color:var(--ink);font-weight:600}
 .costs .c .big{font-family:var(--mono);font-size:1.15rem;color:var(--ink);font-weight:600}
+.piles{gap:4px}.pilestack{padding:3px 6px}.pilefan{height:48px}.pilefan img,.pilefan .cardback,.pilefan .empty{width:31px;height:44px}
 details.tourn{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin:0 0 10px}
 details.tourn summary{cursor:pointer;font-family:var(--display);font-size:.9rem;letter-spacing:.05em}
 details.tourn summary span{font-family:var(--body);letter-spacing:0;color:var(--ink2);font-size:.86rem;margin-left:8px}
@@ -461,12 +462,23 @@ function renderBoard(s){
       d.appendChild(fan);
       d.appendChild(el("div","pilemeta", `<span>${label}</span><b>${n!=null?n:arr.length}</b>`));
       if (arr && arr.length) {
-        const pop = el("div","pilepop"); pop.appendChild(el("div","cap", `${label} · ${arr.length} · newest last`));
-        const g = el("div","grid"); arr.forEach((c, k) => g.appendChild(cardPic(c, k === arr.length - 1 ? "last" : ""))); pop.appendChild(g); d.appendChild(pop);
+        const pop = el("div","pilepop"); pop.appendChild(el("div","cap", key === "extra" ? `extra deck · ${arr.length}` : `${label} · ${arr.length} · newest last`));
+        const g = el("div","grid"); arr.forEach((c, k) => g.appendChild(cardPic(c, k === arr.length - 1 && key !== "extra" ? "last" : ""))); pop.appendChild(g); d.appendChild(pop);
       }
       return d;
     };
-    piles.appendChild(pile(p.extra ? `deck · extra ${p.extra}` : "deck", null, p.deck, "deck")); piles.appendChild(pile("grave", p.grave, null, "grave")); piles.appendChild(pile("banished", p.removed, null, "removed"));
+    piles.appendChild(pile("deck", null, p.deck, "deck"));
+    // Extra Deck: exact when the recording has it; older recordings start from the
+    // opening list and drop what has since shown up on the field or in a pile
+    let xd = p.xd;
+    if (!xd && R.data.replay && R.data.replay.decks) {
+      xd = R.data.replay.decks[pid][1].slice();
+      const isX = c => { const t = (R.data.cards[c] || {}).type || 0; return t & 0x802040; };
+      const gone = []; s.board.forEach(q => { q.mzone.forEach(z => { if (z && isX(z.c)) gone.push(z.c); }); q.grave.concat(q.removed).forEach(c => { if (isX(c)) gone.push(c); }); });
+      gone.forEach(c => { const k = xd.indexOf(c); if (k >= 0) xd.splice(k, 1); });
+      if (p.extra != null) xd = xd.slice(0, Math.max(p.extra, 0));
+    }
+    if (xd && (xd.length || p.extra)) { if (pid === 1 && !omni()) piles.appendChild(pile("extra", null, p.extra, "extra")); else piles.appendChild(pile("extra", xd.slice().sort((a, b) => cardName(a).localeCompare(cardName(b))), null, "extra")); } piles.appendChild(pile("grave", p.grave, null, "grave")); piles.appendChild(pile("banished", p.removed, null, "removed"));
     side.appendChild(who); side.appendChild(rows); side.appendChild(piles);
     return side;
   };

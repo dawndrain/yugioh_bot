@@ -140,7 +140,7 @@ def play(args, core=None, log=print):
     def board_now():
         board = board_json(duel, core.db)
         for b in board:
-            card_codes.update(b["hand"] + b["grave"] + b["removed"])
+            card_codes.update(b["hand"] + b["grave"] + b["removed"] + b["xd"])
             card_codes.update(z["c"] for z in b["mzone"] + b["szone"] if z)
             if b.get("field"):
                 card_codes.add(b["field"]["c"])

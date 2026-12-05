@@ -106,6 +106,7 @@ def board_json(duel, db):
             "removed": [c.code for c in p.removed if c],
             "deck": len(p.deck),
             "extra": len(p.extra),
+            "xd": [c.code for c in p.extra if c],
             "field": (None if len(p.szone) < 6 or p.szone[5] is None else
                       {"c": p.szone[5].code, "p": p.szone[5].position}),
         })

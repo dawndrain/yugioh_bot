@@ -20,7 +20,8 @@ if __name__ == "__main__":
     ap.add_argument("--max", type=int, default=60)
     ap.add_argument("--out", default="replays/llm/theater.html")
     args = ap.parse_args()
-    groups = ["replays/llm/yk/*.json", "replays/llm/*.json",
+    groups = ["replays/llm/effort/*.json", "replays/llm/yk/*.json",
+              "replays/llm/*.json",
               "replays/llm/t*_fable*/*_s*.json", "replays/llm/t*_haiku*/*_s*.json",
               "replays/llm/exp_*/s*.json"]
     files = []

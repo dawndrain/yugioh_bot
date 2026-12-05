@@ -136,6 +136,16 @@ def main():
         with open(path) as f:
             d = json.load(f)
         if args.template == "llm":
+            # the Extra Decks, for the hover pile (older recordings only
+            # counted them; the starting lists are in the replay header)
+            for _main, extra in (d.get("replay") or {}).get("decks", []):
+                for code in extra:
+                    if str(code) not in d["cards"]:
+                        row = _db().cards.get(code)
+                        d["cards"][str(code)] = dict(
+                            name=_CleanDB(_db()).name(code),
+                            img=(row["alias"] if row and row["alias"] else code),
+                            type=row["type"] if row else 0)
             for code, info in d["cards"].items():
                 if "text" not in info:
                     info["text"] = _db().text(int(code))
