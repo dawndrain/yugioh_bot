@@ -47,17 +47,32 @@ def one_game(job):
 
 
 def schedule(decks, spec, games, seed0, outdir):
+    """Seeds and seats depend only on the two decks' positions in the list,
+    so appending a deck or raising --games adds games without disturbing
+    the ones already played. Game files already in outdir for a pairing
+    are reused in order, whatever seed they were given."""
+    import glob
     jobs = []
     tag = spec.replace(":", "_")
-    for n, (i, j) in enumerate(itertools.combinations(range(len(decks)), 2)):
+    for i, j in itertools.combinations(range(len(decks)), 2):
+        have = sorted(glob.glob(os.path.join(
+            outdir, f"{decks[i]}_vs_{decks[j]}_{tag}_s*.json")) + glob.glob(
+            os.path.join(outdir, f"{decks[j]}_vs_{decks[i]}_{tag}_s*.json")),
+            key=lambda f: int(f.rsplit("_s", 1)[1][:-5]))
         for g in range(games):
             first = (i + j + g) % 2  # balances who goes first across the field
             a, b = (decks[i], decks[j]) if first == 0 else (decks[j], decks[i])
-            seed = seed0 + n * 100 + g
+            seed = seed0 + i * 10000 + j * 100 + g
+            out = os.path.join(outdir, f"{a}_vs_{b}_{tag}_s{seed}.json")
+            if g < len(have):
+                out = have[g]
+                a = next(d for d in (decks[i], decks[j])
+                         if os.path.basename(out).startswith(d + "_vs_"))
+                b = decks[j] if a == decks[i] else decks[i]
+                seed = int(out.rsplit("_s", 1)[1][:-5])
             jobs.append(dict(
                 deck0=a, deck1=b, p0=spec, p1=spec, seed=seed, max_turns=80,
-                backend=None, strict=True,
-                out=os.path.join(outdir, f"{a}_vs_{b}_{tag}_s{seed}.json")))
+                backend=None, strict=True, out=out))
     return jobs
 
 

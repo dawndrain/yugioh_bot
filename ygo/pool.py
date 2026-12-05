@@ -114,6 +114,8 @@ DECKS = {
                  "Frog OTK (Edison format, 2010)", "mid"),
     "infernity": ("decks/infernity_ycschi10_1st.ydk",
                   "Infernity (Frog format, mid-2010)", "mid"),
+    "tengu_plant": ("decks/tengu_plant_twcq09_1st.ydk",
+                    "Tengu Plant Synchro (Tengu Plant format, late 2011)", "mid"),
     # Yugi-Kaiba format (2002, the first two starter decks plus LOB/MRD)
     "yk_soul_control": ("decks/yk_soul_control_food01_1st.ydk",
                         "Soul Control (Yugi-Kaiba format, 2002)", "old"),
@@ -136,7 +138,8 @@ DECKS = {
 # the cross-format field
 TOURNAMENT = ["goat_control", "chaos_turbo", "yata_chaos", "chaos_return",
               "perfect_circle", "gladiator_beast", "teledad", "lightsworn",
-              "blackwing", "quickdraw", "frog_otk", "infernity"]
+              "blackwing", "quickdraw", "frog_otk", "infernity",
+              "tengu_plant"]  # append only: seeds and seats key on position
 
 
 def load_deck(name, db):

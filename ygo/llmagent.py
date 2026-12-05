@@ -126,6 +126,11 @@ the field, whoever controlled it. A monster you took from the opponent \
 lands in their Graveyard when it is Tributed or destroyed.
 - Synchro Summon: send exactly 1 Tuner plus 1 or more non-Tuner monsters you \
 control to the Graveyard, Levels adding up exactly to the Synchro's Level.
+- Xyz Summon: stack 2 or more face-up monsters you control with the same \
+Level; the Xyz Monster goes on top and they become its materials (shown on \
+its board line; they are not on the field). Xyz Monsters have a Rank, not a \
+Level, so they cannot be Synchro or Xyz material by Level. Most Xyz effects \
+detach a material as cost.
 - There is a Main Phase 2 after the Battle Phase: you can still Set cards, \
 and Normal Summon if you have not yet this turn. Hand limit at the End \
 Phase is 6.
@@ -271,10 +276,49 @@ class _CleanDB:
             if extra:
                 s = s.replace(" Monster,", " " + " ".join(extra) + " Monster,", 1) \
                     if " Monster," in s else s
+            if t & 0x800000:
+                s = s.replace(", Level ", ", Rank ", 1)
         return s
 
 
-CLI_COST_KEYS = ("input", "output", "cache_read", "cache_write")
+def field_extras(duel, player):
+    """Per monster zone: (Xyz material codes, total counters), which the
+    shared snapshot does not carry."""
+    import struct
+    from ctypes import byref, c_uint32, string_at
+    from .ocgcore import OCG_QueryInfo
+    info = OCG_QueryInfo(flags=0x1 | 0x10000 | 0x20000, con=player, loc=0x04,
+                         seq=0, overlay_seq=0)
+    length = c_uint32()
+    ptr = duel.lib.OCG_DuelQueryLocation(duel._duel, byref(length), byref(info))
+    if not ptr or not length.value:
+        return []
+    buf = string_at(ptr, length.value)
+    out, pos, n = [], 4, len(buf)
+    while pos + 2 <= n:
+        (size,) = struct.unpack_from("<H", buf, pos)
+        if size == 0:
+            out.append(([], 0))
+            pos += 2
+            continue
+        mats, counters = [], 0
+        while pos + 2 <= n:
+            (size,) = struct.unpack_from("<H", buf, pos)
+            pos += 2
+            (flag,) = struct.unpack_from("<I", buf, pos)
+            body = pos + 4
+            pos += size
+            if flag == 0x80000000:
+                break
+            if flag in (0x10000, 0x20000):
+                (k,) = struct.unpack_from("<I", buf, body)
+                vals = struct.unpack_from(f"<{k}I", buf, body + 4)
+                if flag == 0x10000:
+                    mats = list(vals)
+                else:
+                    counters = sum(v >> 16 for v in vals)
+        out.append((mats, counters))
+    return out
 
 
 class ClaudeAgent:
@@ -349,7 +393,7 @@ class ClaudeAgent:
             self._system_file = None
 
     # -- observation ----------------------------------------------------
-    def _zone_line(self, cards, hide, kind):
+    def _zone_line(self, cards, hide, kind, extras=()):
         out = []
         for i, c in enumerate(cards[:6 if kind == "s" else 5]):
             if c is None:
@@ -362,8 +406,17 @@ class ClaudeAgent:
                 continue
             nm = self.db.name(c.code)
             if kind == "m":
+                more = ""
+                if i < len(extras):
+                    mats, counters = extras[i]
+                    if mats:
+                        more += (f", {len(mats)} Xyz material"
+                                 f"{'s' if len(mats) != 1 else ''}: "
+                                 + ", ".join(self.db.name(m) for m in mats))
+                    if counters:
+                        more += f", {counters} counter{'s' if counters != 1 else ''}"
                 out.append(f"[{tag}] {nm} ({POS.get(c.position & 0xF, '?')}, "
-                           f"ATK {c.attack}/DEF {c.defense})")
+                           f"ATK {c.attack}/DEF {c.defense}{more})")
             else:
                 out.append(f"[{tag}] {nm} ({'set' if fd else 'face-up'})")
         return "; ".join(out) or "(empty)"
@@ -393,15 +446,19 @@ class ClaudeAgent:
         turn_owner = "your turn" if duel.turn_player == me else "opponent's turn"
         went = "first" if me == 0 else "second"
         nm = self.db.name
+        try:
+            xm, xo = field_extras(duel, me), field_extras(duel, opp)
+        except Exception:
+            xm, xo = (), ()
         lines = [
             f"Turn {duel.turn}, {PHASES.get(duel.phase, 'phase ' + hex(duel.phase))}, "
             f"{turn_owner}. You went {went}.",
             f"LP: you {mine.lp}, opponent {theirs.lp}.",
             f"Your hand ({len(mine.hand)}): "
             f"{_counted(nm(c.code) for c in mine.hand if c)}",
-            f"Your monsters: {self._zone_line(mine.mzone, False, 'm')}",
+            f"Your monsters: {self._zone_line(mine.mzone, False, 'm', xm)}",
             f"Your spells/traps: {self._zone_line(mine.szone, False, 's')}",
-            f"Opponent monsters: {self._zone_line(theirs.mzone, True, 'm')}",
+            f"Opponent monsters: {self._zone_line(theirs.mzone, True, 'm', xo)}",
             f"Opponent spells/traps: {self._zone_line(theirs.szone, True, 's')}",
             f"Opponent hand: {len(theirs.hand)} cards. Decks: you {len(mine.deck)}, "
             f"opponent {len(theirs.deck)}. Opponent Extra Deck: "

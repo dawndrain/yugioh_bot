@@ -17,7 +17,7 @@ IDS = {
     "teledad": 3496, "yata_chaos": 3005, "chaos_return": 3032,
     "perfect_circle": 2188, "gladiator_beast": 3480, "lightsworn": 25416,
     "blackwing": 39225, "quickdraw": 2981, "frog_otk": 50659,
-    "infernity": 25843,
+    "infernity": 25843, "tengu_plant": 79509,
     "yk_soul_control": 38208, "yk_stall_mill": 5990, "yk_vanilla_beat": 2402,
     "yk_stall_burn": 6007, "yk_umi_beat": 5994, "yk_exodia": 77084,
     "yk_dragon_turbo": 2743, "yk_last_will": 5956,
