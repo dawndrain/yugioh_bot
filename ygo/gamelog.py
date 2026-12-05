@@ -36,6 +36,8 @@ class GameLog:
         self.base = Narrator(db, p_names=p_names)
         self.base.name = self.name
         self.where = {}  # (controller, location, sequence) -> code
+        # graveyards and banished piles in order, to name a targeted card
+        self.piles = {(p, l): [] for p in (0, 1) for l in (0x10, 0x20)}
         self.lines = []
         self._n = 0      # events consumed
 
@@ -79,6 +81,13 @@ class GameLog:
             self.where.pop(frm[:3], None)
             if to[1] & 0x0C:
                 self.where[to[:3]] = e["code"]
+            src = self.piles.get((frm[0], frm[1]))
+            if src is not None and frm[1] != to[1] or (src is not None and frm[0] != to[0]):
+                if frm[2] < len(src):
+                    src.pop(frm[2])
+            dst = self.piles.get((to[0], to[1]))
+            if dst is not None and (frm[1] != to[1] or frm[0] != to[0]):
+                dst.insert(min(to[2], len(dst)), e["code"])
             if v is not None and frm[0] != v and to[0] != v \
                     and to[1] in (0x01, 0x02) and frm[1] != to[1] \
                     and (frm[1] == 0x02 or (frm[1] & 0x0C and frm[3] & 0x0A)):
@@ -151,7 +160,10 @@ class GameLog:
                             "Spell/Trap Zone") + f" {loc[2] + 1}"
                     out.append(f"{self._card(loc)} ({zone})")
                 else:
-                    out.append(f"a card in {self.poss(loc[0])} "
+                    pile = self.piles.get((loc[0], loc[1]))
+                    what = (self.name(pile[loc[2]]) if pile is not None
+                            and loc[2] < len(pile) else "a card")
+                    out.append(f"{what} in {self.poss(loc[0])} "
                                f"{LOC_WORDS.get(loc[1], '?')}")
             return "  targeting " + ", ".join(out) if out else None
         if m == 31:  # MSG_CONFIRM_CARDS: cards shown to one player
