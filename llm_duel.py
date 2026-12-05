@@ -57,6 +57,9 @@ def play(args, core=None, log=print):
     """Play and record one game. Returns the record dict."""
     core = core or CoreLib(verbose_errors=False)
     duel_mod.SET_SPELLS = True  # setting a spell as a bluff is a real option
+    # the search agents' chain gate skips Draw Phase windows; a duelist
+    # wants one (Trap Dustshoot right after the opponent draws)
+    duel_mod.CHAIN_TIMINGS |= 0x1
     names = [f"{DECKS[d][1].split(' (')[0]} · {s}"
              for d, s in ((args.deck0, args.p0), (args.deck1, args.p1))]
     if names[0] == names[1]:
