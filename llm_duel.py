@@ -14,7 +14,10 @@ Usage:
       --out replays/llm/theater.html replays/llm/*.json
 
 Decks are the names in ygo/pool.py DECKS. A player spec is
-<model>[:<effort>] (haiku, sonnet, opus, fable or a full model id).
+<model>[:<effort>[:<variant>]]: model is haiku, sonnet, opus, fable or a
+full id; variant is v2 (default: rules block, fuller log, stateless with a
+private note), v2chat (the same in one conversation per duel) or v1 (the
+first prompt, kept for comparisons).
 """
 import argparse
 import json
@@ -35,9 +38,17 @@ from ygo.render import Narrator, board_json  # noqa: E402
 from ygo.state import heuristic_eval, snapshot  # noqa: E402
 
 
+VARIANTS = {"v1": ("v1", "note"), "v2": ("v2", "note"),
+            "v2chat": ("v2", "chat")}
+
+
 def parse_spec(spec):
-    model, _, effort = spec.partition(":")
-    return model, (effort or None)
+    """<model>[:<effort>[:<variant>]] -> (model, effort, style, memory)."""
+    parts = spec.split(":")
+    model = parts[0]
+    effort = parts[1] if len(parts) > 1 and parts[1] else None
+    style, memory = VARIANTS[parts[2] if len(parts) > 2 else "v2"]
+    return model, effort, style, memory
 
 
 def play(args, core=None, log=print):
@@ -53,13 +64,15 @@ def play(args, core=None, log=print):
     agents = []
     for i, (spec, d, od) in enumerate(((args.p0, args.deck0, args.deck1),
                                        (args.p1, args.deck1, args.deck0))):
-        model, effort = parse_spec(spec)
+        model, effort, style, memory = parse_spec(spec)
         agents.append(ClaudeAgent(
+            style=style, memory=memory,
             model=model, effort=effort, seed=args.seed * 7 + 1 + i,
             name=names[i], verbose=False, deck_name=DECKS[d][1],
             opp_deck_name=DECKS[od][1], backend=args.backend))
-    narrator = Narrator(core.db, p_names=names)
-    narrator.name = lambda code: clean(core.db.name(code)) if code else "a card"
+    from ygo.gamelog import GameLog
+    from ygo.llmagent import _CleanDB
+    glog = GameLog(_CleanDB(core.db), p_names=names)  # omniscient, for viewers
     steps, pending, seen_events = [], [], 0
     card_codes = set()
     t_game = time.time()
@@ -108,11 +121,7 @@ def play(args, core=None, log=print):
     n_calls = 0
     while True:
         request = duel.next_request()
-        for e in duel.events[seen_events:]:
-            line = narrator.line(e)
-            if line:
-                pending.append(line)
-        seen_events = len(duel.events)
+        pending.extend(glog.feed(duel.events))
         if request is None:
             break
         if duel.turn > args.max_turns or len(duel.responses) > 4000:

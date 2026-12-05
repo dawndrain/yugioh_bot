@@ -109,6 +109,8 @@ def describe(request, resp, db):
         s = db.string(request.options_desc[i]) if hasattr(db, "string") \
             and i < len(request.options_desc) else None
         return f"Option {i + 1}" + (f": {s}" if s else "")
+    if isinstance(request, M.AnnounceCard):
+        return f"Declare: {name(_i32(resp))}"
     if isinstance(request, M.SortCard):
         return "Keep current order"
     if isinstance(request, M.RockPaperScissors):
@@ -144,6 +146,8 @@ def prompt_title(request, db, hint=0):
         if request.card:
             return f"Use the effect of {db.name(request.card.code)}?"
         return "Use effect?"
+    if isinstance(request, M.AnnounceCard):
+        return "Declare a card name"
     if isinstance(request, M.SelectPlace):
         return "Choose a zone"
     if isinstance(request, M.RockPaperScissors):

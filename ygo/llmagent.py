@@ -91,6 +91,56 @@ the first step of your line and record the rest in your note.
 visible cards that are not in your own deck.
 """
 
+CHAT_NOTE = """
+This is one continuous conversation for the whole duel: your earlier \
+decisions and everything you were shown stay above. Each new message gives \
+what happened since your last decision, the current board, and the options. \
+Card text is shown once, the first time a card appears. Use "note" for the \
+plan you want to follow next (it may be empty when the plan is unchanged).
+"""
+
+RULES = """\
+Rules players get wrong (these override your instincts from other card games):
+- There is no summoning sickness. A monster can attack in the Battle Phase \
+of the turn it was Summoned, including Special Summons. Only the player \
+going first on turn 1 has no Battle Phase.
+- One Normal Summon or Set per turn (Tribute Summons count as it). Level 5-6 \
+needs 1 Tribute, Level 7+ needs 2. Special Summons are unlimited.
+- Battle: attacker's ATK against an Attack Position monster's ATK (the lower \
+one is destroyed and its controller takes the difference; a tie destroys \
+both), or against a Defense Position monster's DEF (higher ATK destroys it \
+with no damage; lower ATK means the attacker's controller takes the \
+difference and nothing is destroyed). A face-down monster is flipped \
+face-up when attacked and its Flip effect then resolves. With no monsters \
+in the way, attacks are direct. Each monster attacks once per turn.
+- A monster's battle position can be changed once per turn, but not on the \
+turn it was Summoned or Set, and not after it attacked. Turning a face-down \
+monster face-up this way is a Flip Summon.
+- Normal Spells are activated straight from the hand in your Main Phase; \
+Setting one first gains nothing except hiding it. Traps, and Quick-Play \
+Spells you Set, cannot be activated the turn they are Set.
+- Chains resolve last-in, first-out. Destroying a Spell/Trap that is already \
+activated does not stop a Normal Spell/Trap from resolving.
+- A card always goes to its OWNER's hand, Deck or Graveyard when it leaves \
+the field, whoever controlled it. A monster you took from the opponent \
+lands in their Graveyard when it is Tributed or destroyed.
+- Synchro Summon: send exactly 1 Tuner plus 1 or more non-Tuner monsters you \
+control to the Graveyard, Levels adding up exactly to the Synchro's Level.
+- There is a Main Phase 2 after the Battle Phase: you can still Set cards, \
+and Normal Summon if you have not yet this turn. Hand limit at the End \
+Phase is 6.
+
+Habits that win:
+- Read the board lines of each message for current ATK/DEF, positions and \
+counters; do not rely on what you remember a card's stats to be.
+- Before ending a turn, check for a free attack: leaving damage on the table \
+against an empty or weaker field is the most common mistake.
+- Do not Set every Spell/Trap you hold (one Heavy Storm punishes it) and do \
+not commit more monsters than you need into unknown Set cards.
+- Card advantage decides most games: prefer plays that trade one of your \
+cards for two of theirs, and count what each line costs you.
+"""
+
 OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -104,6 +154,27 @@ OUTPUT_SCHEMA = {
 }
 
 _VARIANT = re.compile(r"\s*\((?:Pre-Errata|GOAT)\)$")
+
+
+def parse_reply(text):
+    """The model's JSON answer as a dict. Small models now and then drop a
+    colon or a quote; rather than lose the decision, fall back to pulling
+    the fields out one by one. Raises ValueError when there is no choice."""
+    m = re.search(r"\{.*\}", text or "", re.S)
+    if m:
+        try:
+            return json.loads(m.group(0))
+        except ValueError:
+            pass
+    c = re.search(r'"choice"\s*:?\s*(-?\d+)', text or "")
+    if not c:
+        raise ValueError(f"no JSON in reply: {(text or '')[:200]!r}")
+    out = {"choice": int(c.group(1))}
+    for k in ("why", "say", "note", "card"):
+        f = re.search(r'"%s"\s*:?\s*"((?:[^"\\]|\\.)*)"' % k, text)
+        if f:
+            out[k] = f.group(1)
+    return out
 
 
 def clean(name):
@@ -208,7 +279,18 @@ class ClaudeAgent:
     def __init__(self, model=DEFAULT_MODEL, effort=DEFAULT_EFFORT, seed=None,
                  cap=40, client=None, name="Claude", verbose=False,
                  max_tokens=4000, timeout=300.0, backend=None,
-                 deck_name="your deck", opp_deck_name="an unknown deck"):
+                 deck_name="your deck", opp_deck_name="an unknown deck",
+                 style="v2", memory="note"):
+        # style v1: the first prompt (terse log, no rules block), kept for
+        # A/B games. memory "note": stateless calls, the model's note is
+        # its only memory. memory "chat": one conversation per duel (CLI
+        # backend only), each message a delta.
+        self.style = style
+        self.memory = memory
+        self._proc = None        # chat mode: the persistent claude process
+        self._ctx = 0            # chat mode: tokens in the conversation
+        self._cost_seen = 0.0
+        self._glog = None
         self.model = model
         self.effort = effort
         self.rng = random.Random(seed)
@@ -250,6 +332,7 @@ class ClaudeAgent:
         return self._client
 
     def close(self):
+        self._kill_proc()
         if self._system_file:
             try:
                 os.unlink(self._system_file)
@@ -334,12 +417,21 @@ class ClaudeAgent:
                 f"{nm(l['code'])} ({'you' if l['controller'] == me else 'opponent'})"
                 for l in chain))
         # public log: the tail of the whole game, new lines marked
-        for e in duel.events[self._seen_events:]:
-            s = self._honest_line(e, me)
-            if s:
-                self.log.append(s)
-        self._seen_events = len(duel.events)
-        tail_from = max(0, len(self.log) - 70)
+        if self.style == "v1":
+            for e in duel.events[self._seen_events:]:
+                s = self._honest_line(e, me)
+                if s:
+                    self.log.append(s)
+            self._seen_events = len(duel.events)
+        else:
+            if self._glog is None:
+                from .gamelog import GameLog
+                self._glog = GameLog(self.db, self._narrator.p, viewer=me)
+            self.log.extend(_youify(s) for s in self._glog.feed(duel.events))
+        chat = self.memory == "chat" and self._proc is not None
+        tail_from = max(0, len(self.log) - (70 if self.style == "v1" else 45))
+        if chat:
+            tail_from = self._log_seen
         new_from = max(self._log_seen, tail_from)
         old, new = self.log[tail_from:new_from], self.log[new_from:]
         self._log_seen = len(self.log)
@@ -348,11 +440,11 @@ class ClaudeAgent:
                          + ("\n" if old else "")
                          + "  -- since your last decision --\n  "
                          + ("\n  ".join(new) if new else "(nothing)"))
-        mine_recent = [t for t in self.transcript[-6:]]
+        mine_recent = [] if chat else [t for t in self.transcript[-6:]]
         if mine_recent:
             lines.append("Your last decisions: " + "; ".join(
                 f"T{t['turn']}: {t['labels'][t['choice']]}" for t in mine_recent))
-        if self.note:
+        if self.note and not chat:
             lines.append(f"Your private note from earlier: {self.note}")
         hint = getattr(duel, "last_select_hint", 0)
         lines.append(f"\nDecision: {prompt_title(request, self.db, hint)}")
@@ -361,9 +453,15 @@ class ClaudeAgent:
             f"  {i}. {lab}" for i, lab in enumerate(labels)))
         # card reference for visible cards not already in the system prompt
         codes = []
-        for c in list(mine.hand) + list(mine.grave) + list(theirs.grave) \
-                + list(mine.removed) + list(theirs.removed):
+        for c in list(mine.hand):
             if c:
+                codes.append(c.code)
+        for c in list(mine.grave) + list(theirs.grave) \
+                + list(mine.removed) + list(theirs.removed):
+            # v2: a card in a pile is quoted only if its text works from
+            # there; the rest is dead weight repeated on every call
+            if c and (self.style == "v1" or self.memory == "chat" or re.search(
+                    r"\bGY\b|Graveyard|banished", self.db.text(c.code))):
                 codes.append(c.code)
         for c in list(mine.mzone) + list(mine.szone):
             if c:
@@ -372,6 +470,10 @@ class ClaudeAgent:
             if c and c.face_up:
                 codes.append(c.code)
         codes += [l["code"] for l in chain]
+        self._opp_seen = getattr(self, "_opp_seen", set()) | {
+            c.code for c in list(theirs.grave) + list(theirs.removed) if c} | {
+            c.code for c in list(theirs.mzone) + list(theirs.szone)
+            if c and c.face_up}
         ref = []
         for code in dict.fromkeys(codes):
             if code in self._known:
@@ -379,10 +481,58 @@ class ClaudeAgent:
             text = self.db.text(code)
             if text:
                 ref.append(f"- {self.db.summary(code)}: {text}")
+                if self.memory == "chat":
+                    self._shown.add(code)
         if ref:
-            lines.append("Card reference (cards not in your own deck list):\n"
+            lines.append(("New cards (printed text):\n" if chat else
+                          "Card reference (cards not in your own deck list):\n")
                          + "\n".join(ref))
         return "\n".join(lines), labels
+
+    # -- declaring a card name (Mind Crush, Prohibition) -------------------
+    def _resolve_name(self, text, request):
+        """A card name the model wrote -> a code the engine will accept."""
+        raw = self.db._db
+        if not hasattr(self, "_by_name"):
+            self._by_name = {}
+            for cid, row in raw.cards.items():
+                n = raw.names.get(cid, "")
+                if n and not row["alias"] and not n.endswith(")"):
+                    self._by_name.setdefault(n.lower(), cid)
+        key = clean(text).strip().lower()
+        code = self._by_name.get(key)
+        if code is None:
+            import difflib
+            m = difflib.get_close_matches(key, self._by_name, n=1, cutoff=0.85)
+            code = self._by_name[m[0]] if m else None
+        if code is not None and request.declarable(raw.cards[code]):
+            return code
+        return None
+
+    def _announce_codes(self, duel, request):
+        """Suggestions for a declaration: the opponent's cards this seat
+        has seen, then its own list as a last resort (never empty)."""
+        me = request.player
+        ps = snapshot(duel)
+        seen = set(getattr(self, "_opp_seen", ()))
+        theirs = ps[1 - me]
+        for c in list(theirs.grave) + list(theirs.removed):
+            if c:
+                seen.add(c.code)
+        for c in list(theirs.mzone) + list(theirs.szone):
+            if c and c.face_up:
+                seen.add(c.code)
+        own = [c.code for loc in (ps[me].deck, ps[me].hand, ps[me].grave)
+               for c in loc if c]
+        out = []
+        for code in sorted(seen, key=self.db.name) + own:
+            base = self._resolve_name(self.db.name(code), request)
+            if base is not None and base not in out:
+                out.append(base)
+            if len(out) >= 40:
+                break
+        return out or [next(c for c, r in self.db._db.cards.items()
+                            if request.declarable(r))]
 
     def _build_system(self, duel, me):
         ps = snapshot(duel)[me]
@@ -398,6 +548,10 @@ class ClaudeAgent:
                 + f": {self.db.text(code)}"
                 for code in sorted(set(codes), key=self.db.name))
         out = SYSTEM.format(deck=self.deck_name, opp_deck=self.opp_deck_name)
+        if self.style != "v1":
+            out += "\n" + RULES
+        if self.memory == "chat":
+            out += CHAT_NOTE
         out += f"\nYour main deck ({len(main)} cards), with printed card text:\n" \
             + block(main)
         if extra:
@@ -445,10 +599,8 @@ class ClaudeAgent:
         # costs a second model turn per decision; the reply is parsed here
         if self.effort:
             cmd += ["--effort", self.effort]
-        env = dict(os.environ)
-        env.pop("CLAUDECODE", None)  # allow running from inside a session
         proc = subprocess.run(cmd, input=user, capture_output=True, text=True,
-                              timeout=self._timeout, env=env,
+                              timeout=self._timeout, env=self._cli_env(),
                               cwd=tempfile.gettempdir())
         if proc.returncode != 0 and not proc.stdout.strip():
             raise RuntimeError(f"claude exited {proc.returncode}: "
@@ -469,14 +621,115 @@ class ClaudeAgent:
                              use)
         data = res.get("structured_output")
         if data is None:
-            text = res.get("result") or ""
-            m = re.search(r"\{.*\}", text, re.S)
-            if not m:
-                raise _CallError(f"no JSON in reply: {text[:200]!r}", use)
-            data = json.loads(m.group(0))
+            try:
+                data = parse_reply(res.get("result") or "")
+            except ValueError as e:
+                raise _CallError(str(e), use)
         return data, use
 
+    # chat mode: one `claude -p` process per duel, fed one user message
+    # per decision over stream-json, so the conversation is the memory and
+    # everything already said is a cache hit
+    CHAT_LIMIT = 120_000  # tokens; past this the conversation restarts
+
+    def _kill_proc(self):
+        if self._proc is not None:
+            try:
+                self._proc.kill()
+                self._proc.wait(timeout=5)
+            except Exception:
+                pass
+            self._proc = None
+
+    def _start_proc(self, system):
+        import queue
+        import threading
+        if self._system_file is None:
+            fd, self._system_file = tempfile.mkstemp(prefix="ygo_sys_",
+                                                     suffix=".txt")
+            with os.fdopen(fd, "w") as f:
+                f.write(system)
+        cmd = ["claude", "-p", "--model", self.model,
+               "--system-prompt-file", self._system_file,
+               "--tools", "", "--strict-mcp-config",
+               "--disable-slash-commands", "--no-session-persistence",
+               "--setting-sources", "", "--input-format", "stream-json",
+               "--output-format", "stream-json", "--verbose"]
+        if self.effort:
+            cmd += ["--effort", self.effort]
+        self._proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, env=self._cli_env(),
+            cwd=tempfile.gettempdir())
+        self._q = queue.Queue()
+
+        def pump(proc=self._proc, q=self._q):
+            for line in proc.stdout:
+                q.put(line)
+            q.put(None)
+        threading.Thread(target=pump, daemon=True).start()
+        self._cost_seen = 0.0
+        self._ctx = 0
+
+    def _cli_env(self):
+        env = dict(os.environ)
+        env.pop("CLAUDECODE", None)  # allow running from inside a session
+        # the CLI cache-writes each message; nothing reads a stateless
+        # message back and a conversation is re-read within seconds, so
+        # the 5-minute write (1.25x input) beats the default 1-hour (2x)
+        env.setdefault("CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL", "5m")
+        return env
+
+    def _ask_chat(self, system, user):
+        import queue
+        if self._proc is None or self._proc.poll() is not None:
+            self._kill_proc()
+            self._start_proc(system)  # died mid-duel: carry on in a new one
+        self._proc.stdin.write(json.dumps({"type": "user", "message": {
+            "role": "user", "content": user}}) + "\n")
+        self._proc.stdin.flush()
+        deadline = time.time() + self._timeout
+        while True:
+            try:
+                line = self._q.get(timeout=max(1.0, deadline - time.time()))
+            except queue.Empty:
+                self._kill_proc()
+                raise RuntimeError("chat call timed out")
+            if line is None:
+                self._kill_proc()
+                raise RuntimeError("claude process ended")
+            try:
+                res = json.loads(line)
+            except ValueError:
+                continue
+            if res.get("type") == "result":
+                break
+        u = res.get("usage") or {}
+        total = res.get("total_cost_usd", 0.0) or 0.0
+        use = dict(
+            input=u.get("input_tokens", 0) or 0,
+            output=u.get("output_tokens", 0) or 0,
+            cache_read=u.get("cache_read_input_tokens", 0) or 0,
+            cache_write=u.get("cache_creation_input_tokens", 0) or 0,
+            thinking=(u.get("output_tokens_details") or {}).get(
+                "thinking_tokens", 0) or 0,
+            cost_usd=max(0.0, total - self._cost_seen),
+            api_ms=res.get("duration_api_ms", 0) or 0)
+        self._cost_seen = total
+        self._ctx = use["input"] + use["cache_read"] + use["cache_write"] \
+            + use["output"]
+        if res.get("is_error"):
+            self._kill_proc()
+            raise _CallError(f"claude error: {str(res.get('result'))[:300]}",
+                             use)
+        try:
+            return parse_reply(res.get("result") or ""), use
+        except ValueError as e:
+            raise _CallError(str(e), use)
+
     def _ask(self, system, user):
+        if self.memory == "chat" and self.backend == "cli":
+            return self._ask_chat(system, user)
         return (self._ask_cli if self.backend == "cli"
                 else self._ask_api)(system, user)
 
@@ -493,13 +746,35 @@ class ClaudeAgent:
             self._me = me
             self._narrator = Narrator(self.db, p_names=(
                 ("You", "Opponent") if me == 0 else ("Opponent", "You")))
-        options = llm_options(request, self.rng, duel, cap=self.cap)
-        if len(options) == 1:
+        announce = isinstance(request, M.AnnounceCard)
+        if announce:
+            options = [request.encode(c) for c in
+                       self._announce_codes(duel, request)]
+        else:
+            options = llm_options(request, self.rng, duel, cap=self.cap)
+        if len(options) == 1 and not announce:
             return options[0]  # forced: nothing to decide
         if self._system is None:
             self._system = self._build_system(duel, me)
+        if self.memory == "chat" and self.backend == "cli" and (
+                self._proc is None or self._proc.poll() is not None
+                or self._ctx > self.CHAT_LIMIT):
+            # (re)start the conversation: the first message is a full view
+            self._kill_proc()
+            self._shown = set()
+            self._known_base = getattr(self, "_known_base", set(self._known))
+            self._log_seen = 0
+        if self.memory == "chat":
+            self._known = self._known_base | self._shown
         user, labels = self._observe(duel, request, options)
+        if announce:
+            user += ('\nThe options above are only cards you have seen. To '
+                     'declare any other card, add "card": "<exact card name>" '
+                     'to your JSON answer; it overrides "choice".')
+        if self.memory == "chat" and self.backend == "cli" and self._proc is None:
+            self._start_proc(self._system)
         t0 = time.perf_counter()
+        prompt_shown = user
         choice, why, say, note, err = None, "", "", None, None
         use_total = {}
         for attempt in range(3):
@@ -509,6 +784,14 @@ class ClaudeAgent:
                 for k, v in use.items():
                     use_total[k] = use_total.get(k, 0) + v
                 choice = int(data.get("choice", -1))
+                if announce and data.get("card"):
+                    code = self._resolve_name(str(data["card"]), request)
+                    if code is not None:
+                        resp = request.encode(code)
+                        if resp not in options:
+                            options.append(resp)
+                            labels.append(describe(request, resp, self.db))
+                        choice = options.index(resp)
                 why = str(data.get("why", "") or "")
                 say = str(data.get("say", "") or "")
                 note = str(data.get("note", "") or "")
@@ -523,6 +806,11 @@ class ClaudeAgent:
             except Exception as e:  # network, auth, timeout: retry, then
                 err = f"{type(e).__name__}: {e}"[:400]  # keep the game going
             time.sleep(2 * (attempt + 1))
+            if self.memory == "chat" and self._proc is not None:
+                user = ("That reply could not be used (" + (err or "")[:80]
+                        + "). Answer the same decision again with only the "
+                        "JSON object.")
+        user = prompt_shown
         self._count(use_total)
         self.usage["calls"] += 1
         self.last_ms = (time.perf_counter() - t0) * 1000.0

@@ -482,9 +482,59 @@ class AnnounceCard(Request):
     def encode(self, code):
         return struct.pack("<i", code)
 
+    def declarable(self, row):
+        """Whether the engine accepts this card (a CardDatabase row) as the
+        declared name: card.cpp is_declarable, a stack machine over the
+        opcodes the effect supplied."""
+        B = 0x4000000000000000
+        st, alias, token = [], False, False
+        binops = {0x000: lambda a, b: a + b, 0x001: lambda a, b: a - b,
+                  0x002: lambda a, b: a * b, 0x003: lambda a, b: a // b if b else 0,
+                  0x004: lambda a, b: int(bool(a) and bool(b)),
+                  0x005: lambda a, b: int(bool(a) or bool(b)),
+                  0x008: lambda a, b: a & b, 0x009: lambda a, b: a | b,
+                  0x011: lambda a, b: a ^ b, 0x012: lambda a, b: a << b,
+                  0x013: lambda a, b: a >> b}
+        unops = {0x006: lambda a: -a, 0x007: lambda a: int(not a),
+                 0x010: lambda a: ~a,
+                 0x100: lambda a: int(row["id"] == (a & 0xFFFFFFFF)),
+                 0x102: lambda a: row["type"] & a,
+                 0x103: lambda a: row["race"] & a,
+                 0x104: lambda a: row["attribute"] & a}
+        gets = {0x105: "id", 0x107: "type", 0x108: "race", 0x109: "attribute"}
+        for op in self.opcodes:
+            k = (op >> 32) & 0xFFF if op & B and not op & 0xFFFFFFFF else None
+            if k in binops and len(st) >= 2:
+                b, a = st.pop(), st.pop()
+                st.append(binops[k](a, b))
+            elif k in unops and st:
+                st.append(unops[k](st.pop()))
+            elif k in gets:
+                st.append(row[gets[k]])
+            elif k == 0x101 and st:  # ISSETCARD
+                sc, want = row["setcode"] & 0xFFFFFFFFFFFFFFFF, st.pop()
+                hit = False
+                while sc:
+                    c = sc & 0xFFFF
+                    if c and (c & 0xFFF) == (want & 0xFFF) and \
+                            (c & 0xF000 & want) == (want & 0xF000):
+                        hit = True
+                    sc >>= 16
+                st.append(int(hit))
+            elif k == 0x014:
+                alias = True
+            elif k == 0x015:
+                token = True
+            elif k is None:
+                st.append(op)
+        if self.opcodes and (len(st) != 1 or st[0] == 0):
+            return False
+        return (alias or not row["alias"]) and \
+            (token or (row["type"] & 0x4001) != 0x4001)
+
     def sample_response(self, rng):
         raise NotImplementedError(
-            "AnnounceCard needs a card-db-aware agent (rare in goat)")
+            "AnnounceCard needs a card-db-aware agent (ClaudeAgent has one)")
 
 
 @dataclass
