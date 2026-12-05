@@ -189,6 +189,28 @@ def clean(name):
     return _VARIANT.sub("", name)
 
 
+# Chain windows a model is asked about. The search agents' gate (duel.py
+# CHAIN_TIMINGS) keeps only summons, attacks and phase ends, which hid real
+# plays from the first tournament: Gladiator Beast tag-outs (end of the
+# Battle Phase), Kalut and Honest (Damage Step), Standby and Draw Phase
+# effects. A model gets those windows too.
+LLM_TIMINGS = (0x40 | 0x80 | 0x100 | 0x1000 | 0x20 | 0x4      # as the search
+               | 0x1 | 0x2            # Draw, Standby Phase
+               | 0x8 | 0x10           # start and end of the Battle Phase
+               | 0x2000 | 0x4000)     # Damage Step, damage calculation
+
+
+def chain_window_open(request, duel):
+    if request.forced or not request.chains:
+        return True
+    if (request.hint_timing[0] | request.hint_timing[1]) & LLM_TIMINGS:
+        return True
+    try:
+        return bool(current_chain(duel))
+    except Exception:
+        return True
+
+
 def llm_options(request, rng, duel, cap=40):
     """Candidate responses for a model to choose among. Card selections are
     enumerated in full when there are few enough combinations (a sampled
@@ -196,6 +218,10 @@ def llm_options(request, rng, duel, cap=40):
     through the search agents' candidate generator."""
     from itertools import combinations
     out = None
+    if isinstance(request, M.SelectChain):
+        if not chain_window_open(request, duel):
+            return [request.encode(None)]
+        return candidate_responses(request, rng, cap=cap, duel=None)
     if isinstance(request, (M.SelectCard, M.SelectTribute)):
         n = len(request.cards)
         lo, hi = max(1, min(request.min, n)), max(1, min(request.max, n))
