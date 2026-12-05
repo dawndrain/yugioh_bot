@@ -57,8 +57,22 @@ def main():
     ap.add_argument("--gz", action="store_true",
                     help="embed each game gzip+base64 (about 15x smaller); "
                          "the page inflates a game when it is selected")
+    ap.add_argument("--template", default="replay", choices=["replay", "llm"],
+                    help="llm: the Claude-vs-Claude page (llm_duel.py "
+                         "records); items are then just paths")
     ap.add_argument("items", nargs="*", help="path title note, repeated")
     args = ap.parse_args()
+    if args.template == "llm":
+        items = []
+        for path in args.items:
+            with open(path) as fh:
+                d = json.load(fh)
+            a, b = d["players"]
+            w = d.get("winner")
+            res = ("unfinished" if not d.get("finished", True) else "draw"
+                   if w in (2, None) else f"{d['players'][w].split(' · ')[0]} wins")
+            items += [path, f"{a}  vs  {b}  (seed {d['seed']})", res]
+        args.items = items
     if len(args.items) % 3:
         raise SystemExit("items must be path title note triples")
     KINDS = {"self": ("self-play", "the generation's net searching both sides"),
@@ -125,7 +139,7 @@ def main():
                     if r["title"] not in new_titles][:args.keep_max]
         for k, v in kept["images"].items():
             images.setdefault(k, v)
-    with open(os.path.join(HERE, "replay_template.html")) as f:
+    with open(os.path.join(HERE, f"{args.template}_template.html")) as f:
         html = f.read()
     blob = json.dumps({"replays": replays, "images": images})
     blob = blob.replace("</", "<\\/")

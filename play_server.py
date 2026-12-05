@@ -5,7 +5,7 @@
 
 The page has a setup bar: pick your deck, the opponent's deck, the
 opponent (any arena spec: script, gs48, gy48e6:runs/r7/models/gen25.pt,
-claude, claude:claude-sonnet-5:high ...), and whether you go first. You
+claude, claude:opus:high ...), and whether you go first. You
 see only what your seat is entitled to: your hand, both boards with the
 opponent's set cards face-down, both graveyards, counts; the log never
 names the opponent's draws. Each decision lists your legal options as
@@ -43,9 +43,10 @@ PRESETS = [
     ("gs48e6", "Search, expert priors, 48 sims"),
     ("gy48e6:runs/r7/models/gen25.pt", "Search + self-play net (r7 gen25), 48 sims"),
     ("gy128e6:runs/r7/models/gen25.pt", "Search + self-play net, 128 sims (slower, stronger)"),
-    ("claude", "Claude Opus 5 (medium effort)"),
-    ("claude:claude-opus-5:high", "Claude Opus 5 (high effort, slower)"),
-    ("claude:claude-sonnet-5", "Claude Sonnet 5"),
+    ("claude", "Claude Sonnet (medium effort)"),
+    ("claude:fable:low", "Claude Fable (low effort)"),
+    ("claude:opus:medium", "Claude Opus (medium effort)"),
+    ("claude:haiku:low", "Claude Haiku"),
     ("greedy", "1-ply greedy"),
     ("random", "Random legal moves"),
 ]

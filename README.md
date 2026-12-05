@@ -372,21 +372,49 @@ request. Bot failures fall back to a random legal move with a warning in
 the log rather than ending the game.
 
 `ygo/llmagent.py` is Claude as a duelist (`ClaudeAgent`, arena spec
-`claude[:model[:effort]]`, default `claude-opus-5` at medium effort; needs
-`pip install anthropic` in the venv, done, and `ANTHROPIC_API_KEY` in the
-environment). Per decision it renders the same honest view as text (hand,
-fields, graveyards, counts, the chain in progress, every event since its
-last decision, its own recent actions), lists the candidate responses
-with the same chain gate and dedupe the search agents use (forced prompts
-never reach the API), and asks for JSON `{choice, say, note}` through
-structured outputs: `say` is table talk shown in the play log, `note` is
-a private memory the model carries into its next decision. The system
-prompt carries its full deck list with printed text and is cache-marked;
-opponent cards it has seen get a card-reference block per message. Cost
-tracking is in `agent.usage`; the transcript of every decision in
-`agent.transcript`. A 40-turn game against the script took ~107 API
-decisions with a stand-in client (the real model is untested here: no
-key on this machine). Server-side refusal fallbacks are requested on the
-beta endpoint and dropped automatically if the endpoint rejects them.
-`matches.py --a claude --b gy48e6:...` works too, but one game is
-~100 Opus calls: run it on purpose.
+`claude[:model[:effort]]`); see the next section. `say` is table talk
+shown in the play log.
+
+## Claude vs Claude, cross-format (2026-12-05)
+
+The nets are weak; Claude is not. `llm_duel.py` seats a `ClaudeAgent` on
+each side and records the game for a replay page.
+
+    .venv/bin/python llm_duel.py --deck0 chaos_turbo --deck1 teledad \
+        --p0 fable:low --p1 fable:low --seed 1 \
+        --out replays/llm/chaos_vs_teledad_fable_low_s1.json
+    .venv/bin/python viewer/build_replays.py --template llm --gz \
+        --out replays/llm/theater.html replays/llm/*.json
+
+- **Player** (`ygo/llmagent.py`): one stateless model call per real
+  decision. The system prompt holds the table rules, both archetype names
+  and the player's own list with printed text (cached). Each message is
+  the honest view from that seat: hand, fields with the opponent's set
+  cards hidden, graveyards, own Extra Deck, the last 70 lines of the
+  public log, the last six own actions, and a private note the model
+  rewrites every decision (its only memory). The answer is JSON
+  `{choice, why, say, note}`. Forced prompts never reach a model. Card
+  selections are enumerated in full (`llm_options`), not sampled.
+- **Backend**: `claude -p` with the system prompt replaced and all tools
+  off (no API key on this machine; it rides the Claude Code login), or
+  the anthropic SDK when `ANTHROPIC_API_KEY` is set. `--json-schema` is
+  deliberately not used on the CLI: it costs a second model turn.
+- **Cross-format** (`ygo/pool.py`): `CardPool` loads any ydk and swaps in
+  "(Pre-Errata)" database entries where they exist; goat lists keep the
+  goat pool's ids. Both sides play under the goat duel mode, i.e. the
+  2002-2011 rules (first-turn draw, ignition priority). Synchros work
+  (40 random-agent Chaos Turbo vs TeleDAD games ran clean). Xyz-era decks
+  would need a decision about which rule set the table uses.
+- **Decks**: registry in `ygo/pool.py` `DECKS`. New lists come from the
+  Format Library API (`/api/formats` for ids, `/api/decks?filter=formatId:eq:N`,
+  `/api/decks/{id}` has the ydk); TeleDAD is Jerry Wang's SJC Houston 2009
+  winner (deck 3496).
+- **Viewer** (`viewer/llm_template.html`): the replay theater with the
+  search table swapped for the model's options, its one-line reason,
+  table talk, private note and the exact prompt it saw; a life-point
+  timeline with output tokens per decision; tokens and dollars per seat.
+
+Known gaps: `AnnounceCard` prompts (declare a card name: Mind Crush,
+Prohibition) are not answerable yet; the chain gate still auto-passes
+windows outside the usual timings; a bounced face-down card's name is
+withheld from the opponent but searched cards are always named.
