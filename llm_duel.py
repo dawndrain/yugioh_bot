@@ -62,7 +62,27 @@ def play(args, core=None, log=print):
     if names[0] == names[1]:
         names = [names[0] + " (A)", names[1] + " (B)"]
     decks = [load_deck(args.deck0, core.db), load_deck(args.deck1, core.db)]
-    duel = Duel(core, decks[0], decks[1], seed=args.seed)
+    stacks = [getattr(args, "stack0", None), getattr(args, "stack1", None)]
+    if any(stacks):
+        # a stacked opening: shuffle here, put the named cards where the
+        # opening hand is drawn from, and hand the engine the fixed order
+        import random
+        rng = random.Random(args.seed)
+        seed4 = [rng.getrandbits(64) or 1 for _ in range(4)]
+        fixed = []
+        for (main, extra), want in zip(decks, stacks):
+            main = list(main)
+            rng.shuffle(main)
+            top = []
+            for nm in [w.strip().lower() for w in (want or "").split(",")
+                       if w.strip()]:
+                k = next(i for i, c in enumerate(main)
+                         if clean(core.db.name(c)).lower() == nm)
+                top.append(main.pop(k))
+            fixed.append((main + top, list(extra)))  # drawn from the end
+        duel = Duel(core, fixed[0], fixed[1], _seed4=seed4)
+    else:
+        duel = Duel(core, decks[0], decks[1], seed=args.seed)
     agents = []
     for i, (spec, d, od) in enumerate(((args.p0, args.deck0, args.deck1),
                                        (args.p1, args.deck1, args.deck0))):
@@ -91,7 +111,8 @@ def play(args, core=None, log=print):
         return dict(
             kind="llm", players=names, decks=[args.deck0, args.deck1],
             deck_labels=[DECKS[args.deck0][1], DECKS[args.deck1][1]],
-            models=[args.p0, args.p1], seed=args.seed, winner=duel.winner,
+            models=[args.p0, args.p1], seed=args.seed, stacked=stacks,
+            winner=duel.winner,
             win_reason=duel.win_reason, turns=duel.turn,
             finished=bool(duel.finished),
             replay=dict(seed4=list(duel.seed),
@@ -199,6 +220,9 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--max-turns", type=int, default=80)
     ap.add_argument("--backend", default=None, choices=["cli", "api"])
+    ap.add_argument("--stack0", default=None, help="comma-separated card "
+                    "names seat 0 is guaranteed to open with")
+    ap.add_argument("--stack1", default=None)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     out = play(args, log=lambda s: print(s, flush=True))
