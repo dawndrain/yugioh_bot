@@ -79,6 +79,11 @@ def main():
     ap.add_argument("--tournament", action="append", default=[],
                     help="llm template: a llm_tournament.py output directory "
                          "whose ladder and matchup grid go on the page")
+    ap.add_argument("--highlights", help="llm template: evals/misplays.json; "
+                    "cases whose game is on the page get a jump-to entry")
+    ap.add_argument("--split", help="write a multi-file page into this "
+                    "directory (index.html, g/<game>.json, img/<id>.jpg) "
+                    "instead of one self-contained file; games load on demand")
     ap.add_argument("items", nargs="*", help="path title note, repeated")
     args = ap.parse_args()
     if args.template == "llm":
@@ -192,6 +197,45 @@ def main():
                 spec=td["spec"], games=games, ladder=summ["ladder"],
                 n=summ["games"], cost=summ["cost_usd"],
                 first=summ["first_player_score"], turns=summ["mean_turns"]))
+    if args.highlights:
+        root = os.path.dirname(HERE)
+        with open(args.highlights) as fh:
+            cases = json.load(fh)
+        runs = []
+        for rf in sorted(os.listdir(os.path.join(root, "results"))):
+            if rf.startswith("misplay_eval") and rf.endswith(".json"):
+                with open(os.path.join(root, "results", rf)) as fh:
+                    runs += json.load(fh)
+        keys = {r["key"] for r in replays}
+        extra["highlights"] = []
+        for c in cases:
+            key = re.sub(r"\.json$", "", os.path.basename(c["file"]))
+            if key not in keys:
+                continue
+            rates = {}
+            for r in runs:
+                if r["id"] == c["id"] and (r["calls"] or r["cost"]):
+                    w = rates.setdefault(r["spec"], [0, 0])
+                    w[0] += bool(r["failed"])
+                    w[1] += 1
+            extra["highlights"].append(dict(
+                id=c["id"], key=key, step=c["step"], deck=c["deck"],
+                what=c["what"], rates=rates))
+    if args.split:
+        os.makedirs(os.path.join(args.split, "g"), exist_ok=True)
+        os.makedirs(os.path.join(args.split, "img"), exist_ok=True)
+        for r in replays:
+            if r.get("gz") is None:
+                r["gz"] = base64.b64encode(gzip.compress(json.dumps(
+                    r.pop("data"), separators=(",", ":")).encode(), 9)).decode()
+            with open(os.path.join(args.split, "g", r["key"] + ".json"), "w") as fh:
+                json.dump({"gz": r.pop("gz")}, fh)
+            r["file"] = f"g/{r['key']}.json"
+        for img_id, uri in list(images.items()):
+            with open(os.path.join(args.split, "img", f"{img_id}.jpg"), "wb") as fh:
+                fh.write(base64.b64decode(uri.split(",", 1)[1]))
+            images[img_id] = f"img/{img_id}.jpg"
+        args.out = os.path.join(args.split, "index.html")
     blob = json.dumps({"replays": replays, "images": images, **extra})
     blob = blob.replace("</", "<\\/")
     html = html.replace("/*__DATA__*/null", blob)

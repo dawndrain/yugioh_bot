@@ -211,6 +211,11 @@ table.tgrid{border-collapse:collapse;font-size:.8rem}
 .tgrid td.go{cursor:pointer;font-family:var(--mono);font-weight:600}
 .tgrid td.go:hover{outline:2px solid var(--accent);outline-offset:-2px}
 .tgrid td.cur{outline:2px solid var(--accent);outline-offset:-2px}
+.flaglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-top:8px}
+.flag{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.86rem;line-height:1.35;cursor:pointer;background:color-mix(in srgb,var(--lose) 5%,transparent)}
+.flag:hover,.flag.cur{outline:2px solid var(--accent);outline-offset:-1px}
+.flag b{display:block;font-size:.9rem;margin-bottom:2px}
+.flag .rates{font-family:var(--mono);font-size:.74rem;color:var(--ink2);margin-top:5px}
 .tnote{font-size:.78rem;color:var(--ink3);margin-top:6px}
 details.seen summary{cursor:pointer}
 pre.prompt{font-family:var(--mono);font-size:.72rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;padding:8px 10px;margin:4px 0}
@@ -230,6 +235,7 @@ pre.prompt{font-family:var(--mono);font-size:.72rem;line-height:1.45;white-space
     </div>
   </header>
   <div id="tourn"></div>
+  <div id="flags"></div>
   <div class="meta" id="meta"></div>
   <div class="costs" id="costs"></div>
   <div class="main">
@@ -570,7 +576,7 @@ function buildView(){
   const out = []; let carry = [], carryActs = [];
   all.forEach(s => {
     if (isAuto(s)) { carry = carry.concat(s.log || []); carryActs = carryActs.concat(s.acts || []); return; }
-    const c = Object.assign({}, s); c.log = carry.concat(s.log || []); c.acts = carryActs.concat(s.acts || []); if (!s.acts && !carryActs.length) delete c.acts; c.i = out.length; carry = []; carryActs = []; out.push(c);
+    const c = Object.assign({}, s); c.raw = s.i; c.log = carry.concat(s.log || []); c.acts = carryActs.concat(s.acts || []); if (!s.acts && !carryActs.length) delete c.acts; c.i = out.length; carry = []; carryActs = []; out.push(c);
   });
   R.data.steps = out;
 }
@@ -579,8 +585,15 @@ function inflateGame(r){
   const bin = atob(r.gz); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   r.data = JSON.parse(pako.ungzip(bytes, {to: "string"})); r.gz = null;
 }
+let pendingJump = null;   // raw step to open once a game has loaded
 function load(k){
-  R = DATA.replays[k]; step = 0; inflateGame(R);
+  R = DATA.replays[k]; step = 0;
+  if (!R.data && !R.gz && R.file) {   // multi-file page: fetch the game on first use
+    document.getElementById("meta").innerHTML = `<b>${esc(R.title)}</b> — loading…`;
+    const want = R; fetch(R.file).then(x => x.json()).then(j => { want.gz = j.gz; if (R === want) load(k); }).catch(e => { document.getElementById("meta").textContent = "could not load this game: " + e; });
+    return;
+  }
+  inflateGame(R);
   try { history.replaceState(null, "", "#g=" + encodeURIComponent(R.key || k)); } catch (e) {}
   buildView();
   const d = R.data;
@@ -592,6 +605,7 @@ function load(k){
   if (us.length) { const tin = sum("input")+sum("cache_read")+sum("cache_write");
     cc.appendChild(el("div","c", `<b>Whole game</b><br><span class="big">${money(sum("cost_usd"))}</span> · ${sum("calls")} calls · ${tok(tin)} in · ${tok(sum("output"))} out · ${money(sum("cost_usd")/Math.max(1,sum("calls")))} per decision`)); }
   lastStep = null; renderTimeline(); go(0);
+  if (pendingJump != null) { const raw = pendingJump; pendingJump = null; let i = R.data.steps.findIndex(s => (s.raw != null ? s.raw : s.i) >= raw); go(i < 0 ? 0 : i); }
 }
 // tournament ladders: a matchup grid per tournament; a cell opens that pairing's game
 const cycle = {};
@@ -628,6 +642,21 @@ const sel = document.getElementById("game");
 DATA.replays.forEach((r,k) => { const o = el("option"); o.value = k; o.textContent = r.title; sel.appendChild(o); });
 sel.addEventListener("change", () => load(+sel.value));
 try { renderTournaments(); } catch (e) { console.warn("tournaments", e); }
+// misplays a human flagged: each opens its game at the decision in question
+(function(){
+  const H = DATA.highlights || []; if (!H.length) return;
+  const host = document.getElementById("flags"); const d = el("details","tourn");
+  d.appendChild(el("summary", null, `Flagged misplays<span>${H.length} decisions a human player marked as clear mistakes · click one to watch it</span>`));
+  const list = el("div","flaglist");
+  H.forEach(h => {
+    const i = DATA.replays.findIndex(r => r.key === h.key); if (i < 0) return;
+    const rates = Object.entries(h.rates || {}).map(([s, w]) => `${s.split(":")[1] || s} effort: repeated ${w[0]}/${w[1]}`).join(" · ");
+    const c = el("div","flag", `<b>${esc(h.deck.replace(/_/g," "))}</b>${esc(h.what)}` + (rates ? `<div class="rates">on replaying the position — ${esc(rates)}</div>` : ""));
+    c.addEventListener("click", () => { pendingJump = h.step; sel.value = i; load(i); list.querySelectorAll(".cur").forEach(x => x.classList.remove("cur")); c.classList.add("cur"); document.getElementById("meta").scrollIntoView({behavior:"smooth", block:"start"}); });
+    list.appendChild(c);
+  });
+  d.appendChild(list); d.insertAdjacentHTML("beforeend", `<div class="tnote">The decision shown is the mistake itself; the reason under it is the model's own. "Repeated" counts how often a fresh player at that effort level made the same choice when the position was replayed.</div>`); host.appendChild(d);
+})();
 document.getElementById("omni").addEventListener("change", () => go(step));
 document.getElementById("showauto").addEventListener("change", () => { const t = R.data.steps[step].turn; buildView(); renderTimeline(); let i = 0; while (i < R.data.steps.length-1 && R.data.steps[i].turn < t) i++; go(i); });
 document.getElementById("first").onclick = () => go(0);

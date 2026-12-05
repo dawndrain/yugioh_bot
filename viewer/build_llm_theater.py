@@ -19,10 +19,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--max", type=int, default=60)
     ap.add_argument("--out", default="replays/llm/theater.html")
+    ap.add_argument("--split", default=None, help="write a multi-file page "
+                    "(for publishing many games) into this directory")
     args = ap.parse_args()
-    groups = ["replays/llm/effort/*.json", "replays/llm/yk/*.json",
-              "replays/llm/*.json",
-              "replays/llm/t*_fable*/*_s*.json", "replays/llm/t*_haiku*/*_s*.json",
+    groups = ["replays/llm/t2_fable*/*_s*.json", "replays/llm/effort/*.json",
+              "replays/llm/yk/*.json", "replays/llm/*.json",
+              "replays/llm/t1_fable*/*_s*.json", "replays/llm/t*_haiku*/*_s*.json",
               "replays/llm/exp_*/s*.json"]
     files = []
     for g in groups:
@@ -36,9 +38,17 @@ if __name__ == "__main__":
             except (ValueError, OSError):
                 pass
     files = files[:args.max]
+    with open(os.path.join(ROOT, "evals", "misplays.json")) as fh:
+        for c in json.load(fh):  # flagged games are always on the page
+            f = os.path.join(ROOT, c["file"])
+            if f not in files and os.path.exists(f):
+                files.append(f)
     tourn = []
     for d in sorted(glob.glob(os.path.join(ROOT, "replays/llm/t*_*/summary.json"))):
         tourn += ["--tournament", os.path.dirname(d)]
     subprocess.run([sys.executable, os.path.join(HERE, "build_replays.py"),
-                    "--template", "llm", "--gz", "--out",
-                    os.path.join(ROOT, args.out)] + tourn + files, check=True)
+                    "--template", "llm", "--gz", "--highlights",
+                    os.path.join(ROOT, "evals", "misplays.json")]
+                   + (["--split", os.path.join(ROOT, args.split)] if args.split else [])
+                   + ["--out", os.path.join(ROOT, args.out)] + tourn + files,
+                   check=True)

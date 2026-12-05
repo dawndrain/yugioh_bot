@@ -140,6 +140,20 @@ class GameLog:
             n = e["raw"][0]
             return (f"Chain link {n}'s activation is negated" if m == 75
                     else f"Chain link {n}'s effect is negated")
+        if m == 83:  # MSG_BECOME_TARGET: what the last activation targets
+            raw = e["raw"]
+            (n,) = struct.unpack_from("<I", raw, 0)
+            pos, out = 4, []
+            for _ in range(n):
+                loc, pos = _loc(raw, pos)
+                if loc[1] & 0x0C:
+                    zone = ("Monster Zone" if loc[1] == 0x04 else
+                            "Spell/Trap Zone") + f" {loc[2] + 1}"
+                    out.append(f"{self._card(loc)} ({zone})")
+                else:
+                    out.append(f"a card in {self.poss(loc[0])} "
+                               f"{LOC_WORDS.get(loc[1], '?')}")
+            return "  targeting " + ", ".join(out) if out else None
         if m == 31:  # MSG_CONFIRM_CARDS: cards shown to one player
             raw = e["raw"]
             to = raw[0]
