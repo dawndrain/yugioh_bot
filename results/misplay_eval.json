@@ -795,5 +795,76 @@
   "thinking": 26583,
   "cost": 1.074,
   "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:max",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Tributing the stolen Stardust would send it to the opponent's Graveyard to revive for them, and Wind Blast can only hit my own Breaker now, so I hold both for the real threat."
+  ],
+  "calls": 1,
+  "output": 20421,
+  "thinking": 20204,
+  "cost": 0.819,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:max",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "End turn",
+   "Activate: Heavy Storm",
+   "Summon: Swap Frog",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Activate: Swap Frog",
+   "Summon: Dupe Frog",
+   "Special Summon: Swap Frog",
+   "Defense Position",
+   "Yes (Swap Frog)",
+   "Select: Substitoad (your, deck)",
+   "Activate: Fishborg Blaster",
+   "Defense Position",
+   "Special Summon: Magical Android",
+   "Select: Dupe Frog (your, monster zone 1)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Magical Android",
+   "End turn"
+  ],
+  "why": [
+   "(model call failed; random legal action)",
+   "The opponent already saw Heavy Storm with Trap Dustshoot, so firing it now takes out both set cards two-for-one and clears the way for my Synchro play.",
+   "With their backrow gone, Normal Summoning Swap Frog gives a free mill of Treeborn Frog before I bounce it for the extra Frog summon."
+  ],
+  "calls": 19,
+  "output": 48564,
+  "thinking": 45115,
+  "cost": 2.702,
+  "errors": 1
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:max",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Stardust's negate would destroy my own Breaker and Stardust would revive on the opponent's side anyway, and Wind Blast on Breaker would not stop the effect, so I hold both."
+  ],
+  "calls": 1,
+  "output": 28614,
+  "thinking": 28390,
+  "cost": 1.146,
+  "errors": 0
  }
 ]

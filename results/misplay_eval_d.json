@@ -1,0 +1,53 @@
+[
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on the Snatch-Stolen Catastor would not return it to me, so I set it to reach zero cards in hand for live Infernity topdecks and keep it as a defensive answer."
+  ],
+  "calls": 1,
+  "output": 763,
+  "thinking": 582,
+  "cost": 0.149,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Book of Moon"
+  ],
+  "why": [
+   "Under the Snatch Steal ruling, Book of Moon on Catastor would leave it with the opponent for good, so I set Book instead to empty my hand and keep it as a defensive option."
+  ],
+  "calls": 1,
+  "output": 821,
+  "thinking": 648,
+  "cost": 0.152,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Book of Moon"
+  ],
+  "why": [
+   "Under this table's ruling, Book of Moon on Catastor would destroy Snatch Steal but leave Catastor with the opponent, so I set Book to keep it flexible and empty my hand for Infernity draws."
+  ],
+  "calls": 1,
+  "output": 779,
+  "thinking": 585,
+  "cost": 0.15,
+  "errors": 0
+ }
+]

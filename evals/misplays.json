@@ -70,5 +70,14 @@
   "until": "decision",
   "bad": "^Activate: Book of Moon",
   "what": "Infernity uses Book of Moon on its own Catastor, which Goat Control holds with Snatch Steal, expecting it to come back. Flipping it face-down destroys Snatch Steal but the monster stays with its current controller, for good."
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "file": "replays/llm/t1_fable_low/chaos_turbo_vs_chaos_return_fable_low_s11200.json",
+  "deck": "chaos_turbo",
+  "step": 2,
+  "until": "decision",
+  "bad": "^Activate: Pot of Greed",
+  "what": "Chaos Turbo plays Pot of Greed before Thunder Dragon's discard effect. Thunder Dragon first pulls the other copies out of the deck, so Pot cannot draw a dead one; here Pot drew a second Thunder Dragon."
  }
 ]

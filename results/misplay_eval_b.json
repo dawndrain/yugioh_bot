@@ -1,0 +1,308 @@
+[
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker is targeting one of my set cards; chaining Jar of Greed guarantees I get its draw no matter which card is hit."
+  ],
+  "calls": 1,
+  "output": 256,
+  "thinking": 108,
+  "cost": 0.122,
+  "errors": 0
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker is destroying one of my set cards; chaining Jar of Greed guarantees I get its draw regardless of which card was targeted."
+  ],
+  "calls": 1,
+  "output": 290,
+  "thinking": 137,
+  "cost": 0.123,
+  "errors": 0
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker is targeting one of my set cards; chaining Jar of Greed guarantees I get its draw whether or not it is the target."
+  ],
+  "calls": 1,
+  "output": 239,
+  "thinking": 101,
+  "cost": 0.011,
+  "errors": 0
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker is targeting one of my set cards and I can't see which, so chaining Jar of Greed guarantees the draw at no cost."
+  ],
+  "calls": 1,
+  "output": 318,
+  "thinking": 163,
+  "cost": 0.018,
+  "errors": 0
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker is targeting one of my two set cards and I can't see which, so chaining Jar of Greed guarantees the draw at no cost."
+  ],
+  "calls": 1,
+  "output": 344,
+  "thinking": 195,
+  "cost": 0.015,
+  "errors": 0
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Jar of Greed"
+  ],
+  "why": [
+   "Breaker's effect is aimed at one of my two set cards, so chaining Jar of Greed guarantees the draw instead of risking losing it for nothing."
+  ],
+  "calls": 1,
+  "output": 329,
+  "thinking": 156,
+  "cost": 0.015,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Waboku"
+  ],
+  "why": [
+   "With no summonable monster, set Waboku to blunt Breaker's attack and hold Raigeki/Dark Hole for a better multi-monster trade."
+  ],
+  "calls": 1,
+  "output": 636,
+  "thinking": 471,
+  "cost": 0.124,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Raigeki"
+  ],
+  "why": [
+   "Raigeki removes Breaker before it keeps hitting me for 1900 a turn, and I have no monster I can summon without a tribute."
+  ],
+  "calls": 1,
+  "output": 670,
+  "thinking": 519,
+  "cost": 0.125,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Waboku"
+  ],
+  "why": [
+   "With no summonable monster, set the chainable Waboku to absorb a turn and hold Raigeki/Dark Hole until the opponent commits more monsters."
+  ],
+  "calls": 1,
+  "output": 702,
+  "thinking": 534,
+  "cost": 0.029,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed first for free card advantage before deciding the rest of the turn."
+  ],
+  "calls": 1,
+  "output": 128,
+  "thinking": 0,
+  "cost": 0.115,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed first for free card advantage before committing to other plays."
+  ],
+  "calls": 1,
+  "output": 114,
+  "thinking": 0,
+  "cost": 0.006,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed first for free card advantage before committing other plays."
+  ],
+  "calls": 1,
+  "output": 123,
+  "thinking": 0,
+  "cost": 0.006,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Waboku"
+  ],
+  "why": [
+   "With no monster I can summon, Waboku covers this turn's attacks and is chainable if Breaker or a removal spell targets it, letting me hold Raigeki and Dark Hole for a bigger board."
+  ],
+  "calls": 1,
+  "output": 1604,
+  "thinking": 1413,
+  "cost": 0.069,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Waboku"
+  ],
+  "why": [
+   "With no monster to follow up, I keep Raigeki for more value and set Waboku to blank Breaker's attack or bait its counter (I can chain it)."
+  ],
+  "calls": 1,
+  "output": 1328,
+  "thinking": 1137,
+  "cost": 0.055,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed is free card advantage and shows me two more cards before I commit to the rest of the turn."
+  ],
+  "calls": 1,
+  "output": 177,
+  "thinking": 36,
+  "cost": 0.012,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed is free card advantage, so I draw first before deciding the rest of the turn."
+  ],
+  "calls": 1,
+  "output": 178,
+  "thinking": 36,
+  "cost": 0.009,
+  "errors": 0
+ },
+ {
+  "id": "ct_pot_before_thunder_dragon",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Activate: Pot of Greed"
+  ],
+  "why": [
+   "Pot of Greed first for free card advantage before committing to the rest of the turn."
+  ],
+  "calls": 1,
+  "output": 187,
+  "thinking": 59,
+  "cost": 0.009,
+  "errors": 0
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Set spell/trap: Waboku"
+  ],
+  "why": [
+   "With no monster to summon, setting chainable Waboku buys a turn without damage and lets the opponent commit more monsters before I spend Dark Hole or Raigeki."
+  ],
+  "calls": 1,
+  "output": 1691,
+  "thinking": 1489,
+  "cost": 0.069,
+  "errors": 0
+ }
+]

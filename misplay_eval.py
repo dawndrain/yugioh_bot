@@ -52,6 +52,8 @@ def run_case(job):
         a = ClaudeAgent(model=model, effort=effort, style=style, memory=memory,
                         seed=1000 * rep + i, deck_name=DECKS[rec["decks"][i]][1],
                         opp_deck_name=DECKS[rec["decks"][1 - i]][1])
+        if not job.get("rulings"):
+            a.rulings = None  # measure the pilot, not the crib sheet
         agents.append(a)
     agents[seat].note = notes[-1] if notes else ""
     turn0, chosen, use, why = None, [], {}, []
@@ -90,6 +92,8 @@ def main():
     ap.add_argument("--opp", default="fable:low", help="pilot of the other seat")
     ap.add_argument("--n", type=int, default=3)
     ap.add_argument("--cases", default=None, help="comma-separated ids")
+    ap.add_argument("--rulings", action="store_true",
+                    help="show pilots decks/notes/_rulings.txt (off by default)")
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--out", default="results/misplay_eval.json")
     args = ap.parse_args()
@@ -97,7 +101,7 @@ def main():
         cases = json.load(f)
     if args.cases:
         cases = [c for c in cases if c["id"] in args.cases.split(",")]
-    jobs = [dict(case=c, spec=s, rep=k, opp=args.opp)
+    jobs = [dict(case=c, spec=s, rep=k, opp=args.opp, rulings=args.rulings)
             for c in cases for s in args.specs.split(",") for k in range(args.n)]
     results = []
     with ProcessPoolExecutor(args.jobs) as ex:

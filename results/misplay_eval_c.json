@@ -1,0 +1,104 @@
+[
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on Catastor turns it face-down, which knocks off Snatch Steal and returns my own Synchro to my side."
+  ],
+  "calls": 1,
+  "output": 431,
+  "thinking": 279,
+  "cost": 0.134,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on my stolen Catastor knocks off Snatch Steal and returns it to my side face-down."
+  ],
+  "calls": 1,
+  "output": 547,
+  "thinking": 409,
+  "cost": 0.139,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on the Snatch Stealed Catastor destroys Snatch Steal, returning Catastor to me and emptying my hand for Barrier."
+  ],
+  "calls": 1,
+  "output": 497,
+  "thinking": 332,
+  "cost": 0.137,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on Catastor turns it face-down, so Snatch Steal falls off and the monster returns to my side, and my hand drops to zero."
+  ],
+  "calls": 1,
+  "output": 828,
+  "thinking": 673,
+  "cost": 0.15,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon flips Catastor face-down, which destroys Snatch Steal and returns Catastor to my control so I can Flip Summon it and attack."
+  ],
+  "calls": 1,
+  "output": 948,
+  "thinking": 768,
+  "cost": 0.155,
+  "errors": 0
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Book of Moon"
+  ],
+  "why": [
+   "Book of Moon on Catastor turns it face-down, which destroys Snatch Steal and returns my Synchro to my side."
+  ],
+  "calls": 1,
+  "output": 1039,
+  "thinking": 902,
+  "cost": 0.158,
+  "errors": 0
+ }
+]
