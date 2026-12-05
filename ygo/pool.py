@@ -25,16 +25,21 @@ def base_name(name):
 
 
 class CardPool:
-    def __init__(self, db: CardDatabase = None, pre_errata=True):
+    def __init__(self, db: CardDatabase = None, pre_errata=True, goat_era=False):
+        """goat_era: for lists from 2006 and earlier, prefer the database's
+        "(GOAT)" entry for a card (2005 rulings) over its "(Pre-Errata)" one."""
         self.db = db or CardDatabase()
         self.pre_errata = pre_errata
-        self.old = {}  # lowercase base name -> pre-errata id
-        for cid, name in self.db.names.items():
-            if name.endswith("(Pre-Errata)"):
-                key = base_name(name).lower()
-                # several printings share a text; keep the lowest id
-                if key not in self.old or cid < self.old[key]:
-                    self.old[key] = cid
+        self.old = {}  # lowercase base name -> era id
+        for tag in (("(Pre-Errata)", "(GOAT)") if goat_era else ("(Pre-Errata)",)):
+            found = {}
+            for cid, name in self.db.names.items():
+                if name.endswith(tag):
+                    key = base_name(name).lower()
+                    # several printings share a text; keep the lowest id
+                    if key not in found or cid < found[key]:
+                        found[key] = cid
+            self.old.update(found)  # the later tag wins
 
     def resolve_id(self, cid):
         name = self.db.names.get(cid)
@@ -78,29 +83,71 @@ class CardPool:
         return "\n".join(out)
 
 
-# name -> (ydk path, label shown to players and spectators, format)
+# name -> (ydk path, label shown to players and spectators, format).
+# Lists come from Format Library (fetch_decks.py has the deck ids).
 DECKS = {
-    "chaos_turbo": ("decks/chaos_turbo_flc41_3rd.ydk",
-                    "Chaos Turbo (Goat format, 2005)", "goat"),
     "goat_control": ("decks/goat_control_pwcq87_1st.ydk",
                      "Goat Control (Goat format, 2005)", "goat"),
+    "chaos_turbo": ("decks/chaos_turbo_flc41_3rd.ydk",
+                    "Chaos Turbo (Goat format, 2005)", "goat"),
     "warrior": ("decks/warrior_flc41_1st.ydk",
                 "Warrior Toolbox (Goat format, 2005)", "goat"),
     "panda_burn": ("decks/panda_burn_pwcq89_3rd.ydk",
                    "Panda Burn (Goat format, 2005)", "goat"),
+    "yata_chaos": ("decks/yata_chaos_usnc04_1st.ydk",
+                   "Yata-Lock Chaos Control (Chaos format, 2004)", "old"),
+    "chaos_return": ("decks/chaos_return_sjcind06_1st.ydk",
+                     "Chaos Return (Chaos Return format, 2006)", "old"),
+    "perfect_circle": ("decks/perfect_circle_kgp05_1st.ydk",
+                       "Perfect Circle Monarch (Perfect Circle format, 2008)", "mid"),
+    "gladiator_beast": ("decks/gladiator_beast_usnc08_1st.ydk",
+                        "Gladiator Beast (Gladiator format, 2008)", "mid"),
     "teledad": ("decks/teledad_sjchou09_1st.ydk",
-                "TeleDAD (TeleDAD format, January 2009)", "teledad"),
+                "TeleDAD (TeleDAD format, January 2009)", "mid"),
+    "lightsworn": ("decks/lightsworn_sjcla10_1st.ydk",
+                   "Lightsworn (Lightsworn format, 2010)", "mid"),
+    "blackwing": ("decks/blackwing_ewcq06_1st.ydk",
+                  "Blackwing (Edison format, 2010)", "mid"),
+    "quickdraw": ("decks/quickdraw_plant_sjced10_1st.ydk",
+                  "Quickdraw Plant Synchro (Edison format, 2010)", "mid"),
+    "frog_otk": ("decks/frog_otk_ewcq09_1st.ydk",
+                 "Frog OTK (Edison format, 2010)", "mid"),
+    "infernity": ("decks/infernity_ycschi10_1st.ydk",
+                  "Infernity (Frog format, mid-2010)", "mid"),
+    # Yugi-Kaiba format (2002, the first two starter decks plus LOB/MRD)
+    "yk_soul_control": ("decks/yk_soul_control_food01_1st.ydk",
+                        "Soul Control (Yugi-Kaiba format, 2002)", "old"),
+    "yk_stall_mill": ("decks/yk_stall_mill_etc05_1st.ydk",
+                      "Stall Mill (Yugi-Kaiba format, 2002)", "old"),
+    "yk_vanilla_beat": ("decks/yk_vanilla_beat_yrs23_1st.ydk",
+                        "Vanilla Beatdown (Yugi-Kaiba format, 2002)", "old"),
+    "yk_stall_burn": ("decks/yk_stall_burn_etc05_5th.ydk",
+                      "Stall Burn (Yugi-Kaiba format, 2002)", "old"),
+    "yk_umi_beat": ("decks/yk_umi_beat_etc05_2nd.ydk",
+                    "Umi Beatdown (Yugi-Kaiba format, 2002)", "old"),
+    "yk_exodia": ("decks/yk_exodia_mbm07_3rd.ydk",
+                  "Exodia (Yugi-Kaiba format, 2002)", "old"),
+    "yk_dragon_turbo": ("decks/yk_dragon_turbo_yrs46_2nd.ydk",
+                        "Dragon Turbo (Yugi-Kaiba format, 2002)", "old"),
+    "yk_last_will": ("decks/yk_last_will_turbo_yklm01_3rd.ydk",
+                     "Last Will Turbo (Yugi-Kaiba format, 2002)", "old"),
 }
+
+# the cross-format field
+TOURNAMENT = ["goat_control", "chaos_turbo", "yata_chaos", "chaos_return",
+              "perfect_circle", "gladiator_beast", "teledad", "lightsworn",
+              "blackwing", "quickdraw", "frog_otk", "infernity"]
 
 
 def load_deck(name, db):
     """(main, extra) for a registered deck. Goat lists resolve to the goat
-    card pool's ids (2005 texts); later formats take pre-errata texts where
-    the database has them."""
+    card pool's ids (2005 texts); lists from 2006 and earlier prefer goat
+    then pre-errata entries; later ones take pre-errata texts where the
+    database has them."""
     from .ocgcore import REPO
     path, _label, fmt = DECKS[name]
     path = os.path.join(REPO, path)
     if fmt == "goat":
         from .goat import GoatPool
         return GoatPool(db).load_decklist(path)
-    return CardPool(db).load_decklist(path)
+    return CardPool(db, goat_era=(fmt == "old")).load_decklist(path)

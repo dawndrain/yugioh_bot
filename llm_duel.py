@@ -39,7 +39,9 @@ from ygo.state import heuristic_eval, snapshot  # noqa: E402
 
 
 VARIANTS = {"v1": ("v1", "note"), "v2": ("v2", "note"),
-            "v2chat": ("v2", "chat")}
+            "v2chat": ("v2", "chat"), "v3": ("v3", "note"),
+            "v3chat": ("v3", "chat")}
+DEFAULT_VARIANT = "v3chat"
 
 
 def parse_spec(spec):
@@ -47,7 +49,7 @@ def parse_spec(spec):
     parts = spec.split(":")
     model = parts[0]
     effort = parts[1] if len(parts) > 1 and parts[1] else None
-    style, memory = VARIANTS[parts[2] if len(parts) > 2 else "v2"]
+    style, memory = VARIANTS[parts[2] if len(parts) > 2 else DEFAULT_VARIANT]
     return model, effort, style, memory
 
 
@@ -67,6 +69,7 @@ def play(args, core=None, log=print):
         model, effort, style, memory = parse_spec(spec)
         agents.append(ClaudeAgent(
             style=style, memory=memory,
+            strict=getattr(args, "strict", False),
             model=model, effort=effort, seed=args.seed * 7 + 1 + i,
             name=names[i], verbose=False, deck_name=DECKS[d][1],
             opp_deck_name=DECKS[od][1], backend=args.backend))

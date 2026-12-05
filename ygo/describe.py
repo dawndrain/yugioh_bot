@@ -19,6 +19,17 @@ LOC_NAMES = {0x1: "deck", 0x2: "hand", 0x4: "monster zone", 0x8: "S/T zone",
              0x10: "graveyard", 0x20: "banished", 0x40: "extra deck"}
 
 
+ATTRIBUTES = {1: "EARTH", 2: "WATER", 4: "FIRE", 8: "WIND", 0x10: "LIGHT",
+              0x20: "DARK", 0x40: "DIVINE"}
+RACES = {1: "Warrior", 2: "Spellcaster", 4: "Fairy", 8: "Fiend",
+         0x10: "Zombie", 0x20: "Machine", 0x40: "Aqua", 0x80: "Pyro",
+         0x100: "Rock", 0x200: "Winged Beast", 0x400: "Plant",
+         0x800: "Insect", 0x1000: "Thunder", 0x2000: "Dragon",
+         0x4000: "Beast", 0x8000: "Beast-Warrior", 0x10000: "Dinosaur",
+         0x20000: "Fish", 0x40000: "Sea Serpent", 0x80000: "Reptile",
+         0x100000: "Psychic", 0x200000: "Divine-Beast"}
+
+
 def card_label(entry, me, db):
     """'Creature Swap (opp, set S/T zone)': name plus whose and where."""
     who = "your" if entry.controller == me else "opp"
@@ -111,6 +122,15 @@ def describe(request, resp, db):
         return f"Option {i + 1}" + (f": {s}" if s else "")
     if isinstance(request, M.AnnounceCard):
         return f"Declare: {name(_i32(resp))}"
+    if isinstance(request, M.AnnounceNumber):
+        i = _i32(resp)
+        return f"Declare: {request.options_values[i]}" \
+            if i < len(request.options_values) else "?"
+    if isinstance(request, M.AnnounceBits):
+        bits = struct.unpack_from("<Q" if request.wide else "<I", resp)[0]
+        table = RACES if request.wide else ATTRIBUTES
+        return "Declare: " + ", ".join(
+            n for b, n in table.items() if bits & b) or "?"
     if isinstance(request, M.SortCard):
         return "Keep current order"
     if isinstance(request, M.RockPaperScissors):
@@ -148,6 +168,11 @@ def prompt_title(request, db, hint=0):
         return "Use effect?"
     if isinstance(request, M.AnnounceCard):
         return "Declare a card name"
+    if isinstance(request, M.AnnounceNumber):
+        return "Declare a number"
+    if isinstance(request, M.AnnounceBits):
+        return ("Declare a monster Type" if request.wide
+                else "Declare an Attribute")
     if isinstance(request, M.SelectPlace):
         return "Choose a zone"
     if isinstance(request, M.RockPaperScissors):

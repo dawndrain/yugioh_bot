@@ -129,7 +129,9 @@ control to the Graveyard, Levels adding up exactly to the Synchro's Level.
 - There is a Main Phase 2 after the Battle Phase: you can still Set cards, \
 and Normal Summon if you have not yet this turn. Hand limit at the End \
 Phase is 6.
+"""
 
+HABITS = """\
 Habits that win:
 - Read the board lines of each message for current ATK/DEF, positions and \
 counters; do not rely on what you remember a card's stats to be.
@@ -280,9 +282,15 @@ class ClaudeAgent:
                  cap=40, client=None, name="Claude", verbose=False,
                  max_tokens=4000, timeout=300.0, backend=None,
                  deck_name="your deck", opp_deck_name="an unknown deck",
-                 style="v2", memory="note"):
-        # style v1: the first prompt (terse log, no rules block), kept for
-        # A/B games. memory "note": stateless calls, the model's note is
+                 style="v3", memory="note", strict=False):
+        # strict: when a call still fails after the quick retries, wait and
+        # keep trying (rate limits), then raise rather than play a random
+        # move; a tournament game with a random move in it is worse than
+        # a game that has to be rerun
+        self.strict = strict
+        # style v1: the first prompt (terse log, no rules block). v2: rules
+        # block, playing advice, fuller log, trimmed message. v3: v2 without
+        # the advice (which made Haiku passive). Old styles stay for A/B games. memory "note": stateless calls, the model's note is
         # its only memory. memory "chat": one conversation per duel (CLI
         # backend only), each message a delta.
         self.style = style
@@ -550,6 +558,8 @@ class ClaudeAgent:
         out = SYSTEM.format(deck=self.deck_name, opp_deck=self.opp_deck_name)
         if self.style != "v1":
             out += "\n" + RULES
+        if self.style == "v2":
+            out += "\n" + HABITS
         if self.memory == "chat":
             out += CHAT_NOTE
         out += f"\nYour main deck ({len(main)} cards), with printed card text:\n" \
@@ -775,6 +785,7 @@ class ClaudeAgent:
             self._start_proc(self._system)
         t0 = time.perf_counter()
         prompt_shown = user
+        slow = 0
         choice, why, say, note, err = None, "", "", None, None
         use_total = {}
         for attempt in range(3):
@@ -810,8 +821,25 @@ class ClaudeAgent:
                 user = ("That reply could not be used (" + (err or "")[:80]
                         + "). Answer the same decision again with only the "
                         "JSON object.")
+        while self.strict and choice is None and slow < 8:
+            slow += 1
+            time.sleep(60)
+            try:
+                data, use = self._ask(self._system, prompt_shown)
+                for k, v in use.items():
+                    use_total[k] = use_total.get(k, 0) + v
+                c = int(data.get("choice", -1))
+                if 0 <= c < len(options):
+                    choice, err = c, None
+                    why = str(data.get("why", "") or "")
+                    say = str(data.get("say", "") or "")
+                    note = str(data.get("note", "") or "")
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"[:400]
         user = prompt_shown
         self._count(use_total)
+        if choice is None and self.strict:
+            raise RuntimeError(f"model call failed: {err}")
         self.usage["calls"] += 1
         self.last_ms = (time.perf_counter() - t0) * 1000.0
         if choice is None:
