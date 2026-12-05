@@ -182,6 +182,7 @@ def main():
         html = f.read()
     extra = {}
     if args.tournament:
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "llm"))
         sys.path.insert(0, os.path.dirname(HERE))
         import llm_tournament as lt
         extra["tournaments"] = []
