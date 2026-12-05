@@ -33,7 +33,7 @@ from ygo.describe import describe, prompt_title  # noqa: E402
 from ygo.duel import Duel  # noqa: E402
 from ygo.llmagent import ClaudeAgent, clean  # noqa: E402
 from ygo.ocgcore import CoreLib  # noqa: E402
-from ygo.pool import DECKS, load_deck  # noqa: E402
+from ygo.pool import DECKS, deck_notes, load_deck  # noqa: E402
 from ygo.render import Narrator, board_json  # noqa: E402
 from ygo.state import heuristic_eval, snapshot  # noqa: E402
 
@@ -90,13 +90,14 @@ def play(args, core=None, log=print):
         agents.append(ClaudeAgent(
             style=style, memory=memory,
             strict=getattr(args, "strict", False),
+            deck_notes=None if getattr(args, "no_notes", False) else deck_notes(d),
             model=model, effort=effort, seed=args.seed * 7 + 1 + i,
             name=names[i], verbose=False, deck_name=DECKS[d][1],
             opp_deck_name=DECKS[od][1], backend=args.backend))
     from ygo.gamelog import GameLog
     from ygo.llmagent import _CleanDB
     glog = GameLog(_CleanDB(core.db), p_names=names)  # omniscient, for viewers
-    steps, pending, seen_events = [], [], 0
+    steps, pending, acts, seen_events = [], [], [], 0
     card_codes = set()
     t_game = time.time()
 
@@ -145,6 +146,10 @@ def play(args, core=None, log=print):
     n_calls = 0
     while True:
         request = duel.next_request()
+        for e in duel.events[glog._n:]:
+            if isinstance(e, dict) and e.get("msg") == "chaining":
+                c, l, q, _p = e["loc"]  # where the card was when it activated
+                acts.append(dict(p=c, c=e["code"], l=l, s=q))
         pending.extend(glog.feed(duel.events))
         if request is None:
             break
@@ -181,17 +186,18 @@ def play(args, core=None, log=print):
             i=len(steps), turn=duel.turn, phase=duel.phase,
             turn_player=duel.turn_player, player=request.player,
             prompt=title, kind=type(request).__name__, auto=llm is None,
-            log=pending, board=board, heur=heur, chosen=chosen,
+            log=pending, acts=acts, board=board, heur=heur, chosen=chosen,
             ms=round(agent.last["ms"]) if agent.last else 0, llm=llm,
             analysis=None))
-        pending = []
+        pending, acts = [], []
         duel.respond(resp)
         if llm is not None and n_calls % 10 == 0:
             save()
     steps.append(dict(i=len(steps), turn=duel.turn, phase=duel.phase,
                       turn_player=duel.turn_player, player=None,
                       prompt="Game over", kind="end", auto=False,
-                      log=pending or ["(game end)"], board=board_now(),
+                      log=pending or ["(game end)"], acts=acts,
+                      board=board_now(),
                       heur=[0, 0], chosen=None, ms=0, llm=None,
                       analysis=None))
     duel.finished = True

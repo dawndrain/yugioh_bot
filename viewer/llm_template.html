@@ -84,7 +84,14 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 .pile b{font-weight:600;color:#fff}
 .center{display:flex;justify-content:space-between;align-items:center;font-family:var(--display);font-size:.78rem;letter-spacing:.08em;color:rgba(255,255,255,.8);padding:2px 4px}
 .tip{position:fixed;pointer-events:none;background:var(--tooltip);color:var(--tooltip-ink);padding:6px 9px;border-radius:5px;font-size:.82rem;max-width:280px;z-index:9;display:none;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.tip img{display:block;width:120px;border-radius:4px;margin-bottom:5px}
+.tip{max-width:520px;padding:10px 12px;font-size:.95rem;line-height:1.4}
+.tip img{display:block;width:168px;border-radius:5px;flex:none}
+.tiprow{display:flex;gap:12px;align-items:flex-start}
+.tiptext{min-width:0;max-width:300px}
+.tiptext b{font-size:1.05rem}
+.tipline{font-size:.8rem;opacity:.75;margin:2px 0 6px}
+.tipextra{font-family:var(--mono);font-size:.78rem;margin-bottom:6px}
+.tipbody{font-size:.9rem;white-space:pre-wrap}
 /* decision panel */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .panel h2{font-family:var(--display);font-size:1rem;letter-spacing:.05em;margin:0 0 4px}
@@ -185,6 +192,25 @@ tr.pvrow:hover{background:none}
 .costs .c{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:.84rem;color:var(--ink2)}
 .costs .c b{color:var(--ink);font-weight:600}
 .costs .c .big{font-family:var(--mono);font-size:1.15rem;color:var(--ink);font-weight:600}
+details.tourn{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin:0 0 10px}
+details.tourn summary{cursor:pointer;font-family:var(--display);font-size:.9rem;letter-spacing:.05em}
+details.tourn summary span{font-family:var(--body);letter-spacing:0;color:var(--ink2);font-size:.86rem;margin-left:8px}
+.tgridwrap{overflow-x:auto;margin-top:8px}
+table.tgrid{border-collapse:collapse;font-size:.8rem}
+.tgrid th,.tgrid td{padding:3px 6px;border:1px solid var(--line);text-align:center;white-space:nowrap}
+.tgrid th{font-family:var(--body);font-weight:500;color:var(--ink2)}
+.tgrid th.rowh{text-align:left;color:var(--ink);font-weight:600}
+.tgrid th.colh{max-width:4.6em;white-space:normal;line-height:1.1;font-size:.7rem;vertical-align:bottom}
+.tgrid td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tgrid td.ci{font-family:var(--mono);font-size:.72rem;color:var(--ink2)}
+.tgrid td.w{background:color-mix(in srgb,var(--win) 22%,transparent)}
+.tgrid td.l{background:color-mix(in srgb,var(--lose) 18%,transparent)}
+.tgrid td.e{background:color-mix(in srgb,var(--ink3) 14%,transparent)}
+.tgrid td.self{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.tgrid td.go{cursor:pointer;font-family:var(--mono);font-weight:600}
+.tgrid td.go:hover{outline:2px solid var(--accent);outline-offset:-2px}
+.tgrid td.cur{outline:2px solid var(--accent);outline-offset:-2px}
+.tnote{font-size:.78rem;color:var(--ink3);margin-top:6px}
 details.seen summary{cursor:pointer}
 pre.prompt{font-family:var(--mono);font-size:.72rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:6px;padding:8px 10px;margin:4px 0}
 </style>
@@ -202,6 +228,7 @@ pre.prompt{font-family:var(--mono);font-size:.72rem;line-height:1.45;white-space
       <label>speed <select id="speed"><option value="2600">slow</option><option value="1500" selected>normal</option><option value="600">fast</option></select></label>
     </div>
   </header>
+  <div id="tourn"></div>
   <div class="meta" id="meta"></div>
   <div class="costs" id="costs"></div>
   <div class="main">
@@ -245,10 +272,11 @@ const tip = document.getElementById("tip");
 function cardName(code){ const c = R.data.cards[code]; return c ? c.name : "#"+code; }
 function cardImg(code){ const c = R.data.cards[code]; return c && DATA.images[c.img] ? DATA.images[c.img] : null; }
 function showTip(ev, code, extra){
-  const img = cardImg(code); tip.innerHTML = (img?`<img src="${img}" alt="">`:"") + `<b>${esc(cardName(code))}</b>` + (extra?`<div>${esc(extra)}</div>`:"");
+  const c = R.data.cards[code] || {}; const img = cardImg(code);
+  tip.innerHTML = `<div class="tiprow">${img?`<img src="${img}" alt="">`:""}<div class="tiptext"><b>${esc(cardName(code))}</b>` + (c.line?`<div class="tipline">${esc(c.line)}</div>`:"") + (extra?`<div class="tipextra">${esc(extra)}</div>`:"") + (c.text?`<div class="tipbody">${esc(c.text)}</div>`:"") + `</div></div>`;
   tip.style.display="block"; moveTip(ev);
 }
-function moveTip(ev){ const x = ev.clientX+14, y = ev.clientY+14; tip.style.left = Math.min(x, innerWidth-300)+"px"; tip.style.top = Math.min(y, innerHeight-320)+"px"; }
+function moveTip(ev){ const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX+16, y = ev.clientY+16; if (x + w > innerWidth - 8) x = Math.max(8, ev.clientX - w - 16); if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8); tip.style.left = x+"px"; tip.style.top = y+"px"; }
 function hideTip(){ tip.style.display="none"; }
 
 function cardNode(code, pos, hidden, stats){
@@ -334,12 +362,28 @@ function animateActions(prev, sPrev, sCur, b){
   const names = R.data.players, pidOf = who => names.indexOf(who);
   const who = el => el.querySelector(".who");
   // effect activations, flip summons, damage: from the narrator lines that led to this step
+  const acts = (sCur.acts || []).slice();
+  const inZone = (pid, z, name) => [...b.querySelectorAll(`[data-key^="${pid}:${z}:"]`)].find(e => cardName(e.dataset.code) === name) || null;
+  const pile = (pid, key) => b.querySelector(`[data-pile="${pid}:${key}"]`);
   (sCur.log || []).forEach(line => {
-    let m = line.match(/^(.*) activates (.*?) \(chain link \d+\)$/) || line.match(/^(.*) flip summons (.*)$/);
+    const act = line.match(/^(.*) activates (.*?) \(chain link \d+\)$/);
+    let m = act || line.match(/^(.*) flip summons (.*)$/);
     if (m) { // the actor is whoever made the decision that led here (names collide in mirror matches)
-      const before = R.data.steps[sCur.i - 1]; const pid = (names[0] === names[1] && before) ? before.player : pidOf(m[1]); if (pid == null || pid < 0) return;
-      const node = findCard(b, pid, m[2], "s") || findCard(b, pid, m[2], "m");
-      if (node) pulse(node, "activate"); else pulse(b.querySelector(`[data-pile="${pid}:grave"]`), "activate"); return; }
+      const before = R.data.steps[sCur.i - 1]; let pid = (names[0] === names[1] && before) ? before.player : pidOf(m[1]); if (pid == null || pid < 0) return;
+      const a = act ? acts.shift() : null;   // recorded location of this activation, when the recording has it
+      let node = null;
+      if (a) { pid = a.p;
+        if (a.l === 0x10) node = pile(pid, "grave"); else if (a.l === 0x20) node = pile(pid, "removed");
+        else if (a.l === 0x02) node = inZone(pid, "h", m[2]);
+        else if (a.l & 0x0C) node = b.querySelector(`[data-key^="${pid}:${a.l === 0x04 ? "m" : "s"}:"][data-key$=":${a.s}"]`) || inZone(pid, a.l === 0x04 ? "m" : "s", m[2]);
+        if (!node) node = pile(pid, "grave");   // already resolved and gone
+      } else {
+        // older recordings: the field first, then the graveyard if the card is there, the hand last
+        node = inZone(pid, "s", m[2]) || inZone(pid, "m", m[2]);
+        if (!node && sCur.board[pid].grave.some(c => cardName(c) === m[2])) node = pile(pid, "grave");
+        if (!node) node = inZone(pid, "h", m[2]) || pile(pid, "grave");
+      }
+      pulse(node, "activate"); return; }
     m = line.match(/^(.*) takes (\d+) damage$/);
     if (m) { const pid = pidOf(m[1]); if (pid < 0) return;
       const side = b.querySelector(`.side.${pid === 0 ? "me" : "opp"}`); const w = who(side); pulse(w, "lpflash");
@@ -406,7 +450,7 @@ function renderBoard(s){
     if (!p.hand.length) hd.appendChild(el("span",null,'<span style="opacity:.5;font-size:.75rem">empty</span>'));
     if (cls === "opp") { rows.appendChild(hd); rows.appendChild(sz); rows.appendChild(mz); } else { rows.appendChild(mz); rows.appendChild(sz); rows.appendChild(hd); }
     const piles = el("div","piles");
-    const cardPic = (c, cls) => { const img = cardImg(c); const n = img ? el("img", cls||"") : el("div", "cardback " + (cls||"")); if (img) { n.src = img; n.alt = cardName(c); } n.title = cardName(c); return n; };
+    const cardPic = (c, cls) => { const img = cardImg(c); const n = img ? el("img", cls||"") : el("div", "cardback " + (cls||"")); if (img) { n.src = img; n.alt = cardName(c); } n.addEventListener("mousemove", ev => showTip(ev, c, "")); n.addEventListener("mouseleave", hideTip); return n; };
     // a pile shows its newest cards fanned (newest on top); hovering spreads the whole pile out
     const pile = (label, arr, n, key) => {
       const d = el("div","pilestack"); d.dataset.pile = `${pid}:${key}`;
@@ -463,7 +507,7 @@ function renderPanel(s){
   const lines = s.log && s.log.length ? s.log : ["(no events since the previous decision)"];
   lines.forEach(l => { const dd = el("div", /^——/.test(l) ? "turn" : /WINS|DRAW/.test(l) ? "win" : "", esc(l)); log.appendChild(dd); });
   p.appendChild(log);
-  const ch = p.querySelector(".opts li.chosen"); if (ch) ch.scrollIntoView({block:"nearest"});
+  const ch = p.querySelector(".opts li.chosen"); if (ch) { const ul = ch.parentNode; ul.scrollTop = Math.max(0, ch.offsetTop - ul.offsetTop - ul.clientHeight / 2); }  // scroll the list, never the page
 }
 
 let tlNodes = null;
@@ -511,10 +555,10 @@ function buildView(){
   // hide automatic prompts unless asked; their narration moves to the next shown step
   const all = R.data.all_steps || (R.data.all_steps = R.data.steps);
   if (document.getElementById("showauto").checked) { R.data.steps = all; return; }
-  const out = []; let carry = [];
+  const out = []; let carry = [], carryActs = [];
   all.forEach(s => {
-    if (isAuto(s)) { carry = carry.concat(s.log || []); return; }
-    const c = Object.assign({}, s); c.log = carry.concat(s.log || []); c.i = out.length; carry = []; out.push(c);
+    if (isAuto(s)) { carry = carry.concat(s.log || []); carryActs = carryActs.concat(s.acts || []); return; }
+    const c = Object.assign({}, s); c.log = carry.concat(s.log || []); c.acts = carryActs.concat(s.acts || []); if (!s.acts && !carryActs.length) delete c.acts; c.i = out.length; carry = []; carryActs = []; out.push(c);
   });
   R.data.steps = out;
 }
@@ -537,9 +581,41 @@ function load(k){
     cc.appendChild(el("div","c", `<b>Whole game</b><br><span class="big">${money(sum("cost_usd"))}</span> · ${sum("calls")} calls · ${tok(tin)} in · ${tok(sum("output"))} out · ${money(sum("cost_usd")/Math.max(1,sum("calls")))} per decision`)); }
   lastStep = null; renderTimeline(); go(0);
 }
+// tournament ladders: a matchup grid per tournament; a cell opens that pairing's game
+const cycle = {};
+function renderTournaments(){
+  const host = document.getElementById("tourn"); host.innerHTML = "";
+  (DATA.tournaments || []).forEach((T, ti) => {
+    const d = el("details","tourn"); if (ti === 0) d.open = true;
+    d.appendChild(el("summary", null, `Round robin · ${esc(T.spec)}<span>${T.n} games · ${money(T.cost)} · first player won ${fmt(100*T.first)}% · ${fmt(T.turns,1)} turns a game</span>`));
+    const decks = T.ladder.map(r => r.deck), short = Object.fromEntries(T.ladder.map(r => [r.deck, r.label.split(" (")[0]]));
+    const pair = {}; T.games.forEach(g => { (pair[g.a+"|"+g.b] = pair[g.a+"|"+g.b] || []).push(g); (pair[g.b+"|"+g.a] = pair[g.b+"|"+g.a] || []).push(g); });
+    const haveKey = k => DATA.replays.findIndex(r => r.key === k);
+    let h = `<div class="tgridwrap"><table class="tgrid"><thead><tr><th class="rowh">deck</th><th>Elo</th><th>95% range</th><th>W–L</th>` + decks.map(x => `<th class="colh">${esc(short[x])}</th>`).join("") + `</tr></thead><tbody>`;
+    T.ladder.forEach(r => {
+      h += `<tr><th class="rowh" title="${esc(r.label)}">${esc(short[r.deck])}</th><td class="num">${r.elo}</td><td class="ci">${r.lo}–${r.hi}</td><td class="num">${fmt(r.wins)}–${fmt(r.losses)}</td>`;
+      decks.forEach(c => {
+        if (c === r.deck) { h += `<td class="self">·</td>`; return; }
+        const gs = pair[r.deck+"|"+c] || []; if (!gs.length) { h += `<td></td>`; return; }
+        let w = 0, l = 0; gs.forEach(g => { if (g.w === 2 || g.w == null) return; ((g.w === 0 ? g.a : g.b) === r.deck) ? w++ : l++; });
+        const keys = gs.map(g => g.key).filter(k => haveKey(k) >= 0);
+        const cls = (w > l ? "w" : l > w ? "l" : "e") + (keys.length ? " go" : "");
+        h += `<td class="${cls}" data-keys="${esc(keys.join(","))}" title="${esc(short[r.deck])} vs ${esc(short[c])}: ${w}–${l}${keys.length ? " · click to watch" : ""}">${gs.length === 1 ? (w ? "W" : l ? "L" : "=") : w + "–" + l}</td>`;
+      });
+      h += `</tr>`;
+    });
+    h += `</tbody></table></div><div class="tnote">Rows are sorted by Elo; a cell is the row deck's result against the column deck. Outlined cells have a replay on this page: click to watch (click again for the pairing's next game). Elo ranges are bootstrap intervals over the games played.</div>`;
+    d.insertAdjacentHTML("beforeend", h); host.appendChild(d);
+  });
+  host.querySelectorAll("td.go").forEach(td => td.addEventListener("click", () => {
+    const keys = td.dataset.keys.split(","); const id = td.dataset.keys; cycle[id] = ((cycle[id] ?? -1) + 1) % keys.length;
+    const i = DATA.replays.findIndex(r => r.key === keys[cycle[id]]); if (i >= 0) { sel.value = i; load(i); host.querySelectorAll("td.cur").forEach(x => x.classList.remove("cur")); td.classList.add("cur"); document.getElementById("meta").scrollIntoView({behavior:"smooth", block:"start"}); }
+  }));
+}
 const sel = document.getElementById("game");
 DATA.replays.forEach((r,k) => { const o = el("option"); o.value = k; o.textContent = r.title; sel.appendChild(o); });
 sel.addEventListener("change", () => load(+sel.value));
+try { renderTournaments(); } catch (e) { console.warn("tournaments", e); }
 document.getElementById("omni").addEventListener("change", () => go(step));
 document.getElementById("showauto").addEventListener("change", () => { const t = R.data.steps[step].turn; buildView(); renderTimeline(); let i = 0; while (i < R.data.steps.length-1 && R.data.steps[i].turn < t) i++; go(i); });
 document.getElementById("first").onclick = () => go(0);

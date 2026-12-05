@@ -326,7 +326,8 @@ class ClaudeAgent:
                  cap=40, client=None, name="Claude", verbose=False,
                  max_tokens=4000, timeout=300.0, backend=None,
                  deck_name="your deck", opp_deck_name="an unknown deck",
-                 style="v3", memory="note", strict=False):
+                 style="v3", memory="note", strict=False, deck_notes=None):
+        self.deck_notes = deck_notes
         # strict: when a call still fails after the quick retries, wait and
         # keep trying (rate limits), then raise rather than play a random
         # move; a tournament game with a random move in it is worse than
@@ -623,6 +624,9 @@ class ClaudeAgent:
             + block(main)
         if extra:
             out += f"\n\nYour Extra Deck ({len(extra)} cards):\n" + block(extra)
+        if self.deck_notes:
+            out += ("\n\nHow this deck wins (notes from an experienced pilot "
+                    "of it):\n" + self.deck_notes)
         return out
 
     # -- backends -------------------------------------------------------

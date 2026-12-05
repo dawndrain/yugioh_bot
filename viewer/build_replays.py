@@ -42,6 +42,22 @@ def fetch(img_id):
     return None
 
 
+_DB = []
+
+
+def _db():
+    if not _DB:
+        sys.path.insert(0, os.path.dirname(HERE))
+        from ygo.ocgcore import CardDatabase
+        _DB.append(CardDatabase())
+    return _DB[0]
+
+
+def _CleanDB(db):
+    from ygo.llmagent import _CleanDB as C
+    return C(db)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -60,6 +76,9 @@ def main():
     ap.add_argument("--template", default="replay", choices=["replay", "llm"],
                     help="llm: the Claude-vs-Claude page (llm_duel.py "
                          "records); items are then just paths")
+    ap.add_argument("--tournament", action="append", default=[],
+                    help="llm template: a llm_tournament.py output directory "
+                         "whose ladder and matchup grid go on the page")
     ap.add_argument("items", nargs="*", help="path title note, repeated")
     args = ap.parse_args()
     if args.template == "llm":
@@ -116,6 +135,11 @@ def main():
         path, title, note = args.items[i:i + 3]
         with open(path) as f:
             d = json.load(f)
+        if args.template == "llm":
+            for code, info in d["cards"].items():
+                if "text" not in info:
+                    info["text"] = _db().text(int(code))
+                    info["line"] = _CleanDB(_db()).summary(int(code)).partition(" — ")[2]
         key = re.sub(r"\.json$", "", os.path.basename(path))
         entry = dict(title=title, note=note, key=key)
         if args.gz:
@@ -141,7 +165,24 @@ def main():
             images.setdefault(k, v)
     with open(os.path.join(HERE, f"{args.template}_template.html")) as f:
         html = f.read()
-    blob = json.dumps({"replays": replays, "images": images})
+    extra = {}
+    if args.tournament:
+        sys.path.insert(0, os.path.dirname(HERE))
+        import llm_tournament as lt
+        extra["tournaments"] = []
+        for tdir in args.tournament:
+            with open(os.path.join(tdir, "summary.json")) as fh:
+                td = json.load(fh)
+            summ = lt.summarize(td["results"], td["decks"], reps=200)
+            games = [dict(a=r["job"]["deck0"], b=r["job"]["deck1"],
+                          w=r["winner"], turns=r["turns"],
+                          key=re.sub(r"\.json$", "", os.path.basename(r["job"]["out"])))
+                     for r in td["results"] if "error" not in r]
+            extra["tournaments"].append(dict(
+                spec=td["spec"], games=games, ladder=summ["ladder"],
+                n=summ["games"], cost=summ["cost_usd"],
+                first=summ["first_player_score"], turns=summ["mean_turns"]))
+    blob = json.dumps({"replays": replays, "images": images, **extra})
     blob = blob.replace("</", "<\\/")
     html = html.replace("/*__DATA__*/null", blob)
     with open(args.out, "w") as f:

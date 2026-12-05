@@ -35,6 +35,9 @@ if __name__ == "__main__":
             except (ValueError, OSError):
                 pass
     files = files[:args.max]
+    tourn = []
+    for d in sorted(glob.glob(os.path.join(ROOT, "replays/llm/t*_*/summary.json"))):
+        tourn += ["--tournament", os.path.dirname(d)]
     subprocess.run([sys.executable, os.path.join(HERE, "build_replays.py"),
                     "--template", "llm", "--gz", "--out",
-                    os.path.join(ROOT, args.out)] + files, check=True)
+                    os.path.join(ROOT, args.out)] + tourn + files, check=True)

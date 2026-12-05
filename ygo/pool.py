@@ -154,3 +154,14 @@ def load_deck(name, db):
         from .goat import GoatPool
         return GoatPool(db).load_decklist(path)
     return CardPool(db, goat_era=(fmt == "old")).load_decklist(path)
+
+
+def deck_notes(name):
+    """Pilot notes for a deck whose plan is not readable off its cards
+    (decks/notes/<name>.txt), or None. Shown to the model piloting it."""
+    from .ocgcore import REPO
+    path = os.path.join(REPO, "decks", "notes", f"{name}.txt")
+    if os.path.exists(path):
+        with open(path) as f:
+            return f.read().strip()
+    return None

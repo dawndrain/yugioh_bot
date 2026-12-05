@@ -1,0 +1,22 @@
+The deck's kill is a battle loop, not a burn spell. It needs two Synchros
+on the field in the same turn:
+- Armory Arm (Level 4): Fishborg Blaster (Level 1 Tuner) plus WATER
+  non-Tuners adding to 3, e.g. Dupe Frog + Treeborn Frog or Swap Frog +
+  Treeborn Frog. Fishborg requires every other material to be WATER.
+- Colossal Fighter (Level 8): Fishborg Blaster + Des Frog (Level 5) +
+  a Level 2 Frog. Fishborg comes back from the Graveyard by discarding a
+  card while you control a Level 3 or lower WATER monster, so one Fishborg
+  can be the Tuner for both.
+Then equip Armory Arm to the OPPONENT's monster, not your own. It gains
+1000 ATK. Attack it with Colossal Fighter and lose the battle on purpose:
+Armory Arm's effect burns "your opponent" (you control Armory Arm, so that
+is them) for the ATK of the monster destroyed, which is Colossal Fighter's
+2800 or more. Colossal Fighter then revives itself with its own effect and,
+being newly Summoned, can attack again. Each crash costs you only the
+difference in ATK and deals them 2800+; three crashes end the game.
+It needs an opponent's monster whose ATK plus 1000 beats Colossal Fighter;
+Brain Control and Giant Trunade/Heavy Storm clear the way first.
+Until the loop is ready, the Frog engine (Swap Frog sending Frogs to the
+Graveyard, Substitoad, Dupe Frog's search, Treeborn Frog every Standby
+Phase with no Spell/Trap on your field) is for drawing and stalling:
+Moray of Greed, Pot of Avarice and Salvage refill the hand.
