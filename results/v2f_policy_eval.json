@@ -1,0 +1,24 @@
+{
+  "results": {
+    "goat_control+nn:models/v2f.pt|goat_control+nn:models/v3ch.pt": [
+      4,
+      8,
+      0
+    ],
+    "goat_control+nn:models/v2f.pt|goat_control+script": [
+      3,
+      9,
+      0
+    ],
+    "goat_control+nn:models/v3ch.pt|goat_control+script": [
+      6,
+      6,
+      0
+    ]
+  },
+  "elo": {
+    "goat_control+nn:models/v2f.pt": 1396.6778464739627,
+    "goat_control+nn:models/v3ch.pt": 1542.2518458525,
+    "goat_control+script": 1561.0703076735372
+  }
+}

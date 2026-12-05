@@ -1,0 +1,241 @@
+{
+  "results": {
+    "goat_control+random|goat_control+greedy": [
+      0,
+      2,
+      8
+    ],
+    "goat_control+random|goat_control+script": [
+      2,
+      8,
+      0
+    ],
+    "goat_control+random|goat_control+nn:models/v0.pt": [
+      3,
+      6,
+      1
+    ],
+    "goat_control+random|goat_control+nn:models/v0h.pt": [
+      3,
+      6,
+      1
+    ],
+    "goat_control+random|chaos_turbo+random": [
+      9,
+      1,
+      0
+    ],
+    "goat_control+random|chaos_turbo+greedy": [
+      7,
+      3,
+      0
+    ],
+    "goat_control+random|chaos_turbo+script": [
+      2,
+      8,
+      0
+    ],
+    "goat_control+random|chaos_turbo+nn:models/v0.pt": [
+      3,
+      1,
+      6
+    ],
+    "goat_control+random|chaos_turbo+nn:models/v0h.pt": [
+      3,
+      1,
+      6
+    ],
+    "goat_control+greedy|goat_control+script": [
+      1,
+      1,
+      8
+    ],
+    "goat_control+greedy|goat_control+nn:models/v0.pt": [
+      1,
+      4,
+      5
+    ],
+    "goat_control+greedy|goat_control+nn:models/v0h.pt": [
+      0,
+      1,
+      9
+    ],
+    "goat_control+greedy|chaos_turbo+random": [
+      5,
+      3,
+      2
+    ],
+    "goat_control+greedy|chaos_turbo+greedy": [
+      3,
+      6,
+      1
+    ],
+    "goat_control+greedy|chaos_turbo+script": [
+      2,
+      4,
+      4
+    ],
+    "goat_control+greedy|chaos_turbo+nn:models/v0.pt": [
+      1,
+      0,
+      9
+    ],
+    "goat_control+greedy|chaos_turbo+nn:models/v0h.pt": [
+      3,
+      1,
+      6
+    ],
+    "goat_control+script|goat_control+nn:models/v0.pt": [
+      5,
+      4,
+      1
+    ],
+    "goat_control+script|goat_control+nn:models/v0h.pt": [
+      7,
+      2,
+      1
+    ],
+    "goat_control+script|chaos_turbo+random": [
+      10,
+      0,
+      0
+    ],
+    "goat_control+script|chaos_turbo+greedy": [
+      9,
+      1,
+      0
+    ],
+    "goat_control+script|chaos_turbo+script": [
+      3,
+      7,
+      0
+    ],
+    "goat_control+script|chaos_turbo+nn:models/v0.pt": [
+      5,
+      1,
+      4
+    ],
+    "goat_control+script|chaos_turbo+nn:models/v0h.pt": [
+      6,
+      1,
+      3
+    ],
+    "goat_control+nn:models/v0.pt|goat_control+nn:models/v0h.pt": [
+      2,
+      5,
+      3
+    ],
+    "goat_control+nn:models/v0.pt|chaos_turbo+random": [
+      4,
+      5,
+      1
+    ],
+    "goat_control+nn:models/v0.pt|chaos_turbo+greedy": [
+      3,
+      7,
+      0
+    ],
+    "goat_control+nn:models/v0.pt|chaos_turbo+script": [
+      3,
+      7,
+      0
+    ],
+    "goat_control+nn:models/v0.pt|chaos_turbo+nn:models/v0.pt": [
+      2,
+      1,
+      7
+    ],
+    "goat_control+nn:models/v0.pt|chaos_turbo+nn:models/v0h.pt": [
+      0,
+      10,
+      0
+    ],
+    "goat_control+nn:models/v0h.pt|chaos_turbo+random": [
+      5,
+      4,
+      1
+    ],
+    "goat_control+nn:models/v0h.pt|chaos_turbo+greedy": [
+      3,
+      7,
+      0
+    ],
+    "goat_control+nn:models/v0h.pt|chaos_turbo+script": [
+      2,
+      8,
+      0
+    ],
+    "goat_control+nn:models/v0h.pt|chaos_turbo+nn:models/v0.pt": [
+      0,
+      5,
+      5
+    ],
+    "goat_control+nn:models/v0h.pt|chaos_turbo+nn:models/v0h.pt": [
+      3,
+      6,
+      1
+    ],
+    "chaos_turbo+random|chaos_turbo+greedy": [
+      5,
+      5,
+      0
+    ],
+    "chaos_turbo+random|chaos_turbo+script": [
+      0,
+      10,
+      0
+    ],
+    "chaos_turbo+random|chaos_turbo+nn:models/v0.pt": [
+      0,
+      5,
+      5
+    ],
+    "chaos_turbo+random|chaos_turbo+nn:models/v0h.pt": [
+      4,
+      4,
+      2
+    ],
+    "chaos_turbo+greedy|chaos_turbo+script": [
+      2,
+      8,
+      0
+    ],
+    "chaos_turbo+greedy|chaos_turbo+nn:models/v0.pt": [
+      3,
+      3,
+      4
+    ],
+    "chaos_turbo+greedy|chaos_turbo+nn:models/v0h.pt": [
+      1,
+      9,
+      0
+    ],
+    "chaos_turbo+script|chaos_turbo+nn:models/v0.pt": [
+      3,
+      1,
+      6
+    ],
+    "chaos_turbo+script|chaos_turbo+nn:models/v0h.pt": [
+      7,
+      0,
+      3
+    ],
+    "chaos_turbo+nn:models/v0.pt|chaos_turbo+nn:models/v0h.pt": [
+      3,
+      4,
+      3
+    ]
+  },
+  "elo": {
+    "goat_control+random": 1493.2940313075032,
+    "goat_control+greedy": 1492.3705490989848,
+    "goat_control+script": 1636.9052835051439,
+    "goat_control+nn:models/v0.pt": 1423.3744900049428,
+    "goat_control+nn:models/v0h.pt": 1432.2356952031041,
+    "chaos_turbo+random": 1371.5393132898046,
+    "chaos_turbo+greedy": 1437.3137391033729,
+    "chaos_turbo+script": 1689.4364266956181,
+    "chaos_turbo+nn:models/v0.pt": 1499.2206107303427,
+    "chaos_turbo+nn:models/v0h.pt": 1524.3098610611867
+  }
+}

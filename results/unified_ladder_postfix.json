@@ -1,0 +1,78 @@
+{
+ "elo": {
+  "greedy": 1285.3687751095895,
+  "mcts48": 1544.217415124911,
+  "random": 1297.5326161837977,
+  "script": 1641.5947352690139,
+  "v3c clone": 1454.0220335250142,
+  "v3c-guided search": 1700.045949380711,
+  "v3ch honest clone": 1577.2184754069638
+ },
+ "pairs": {
+  "random|greedy": [
+   5,
+   3,
+   0
+  ],
+  "random|mcts48": [
+   0,
+   8,
+   0
+  ],
+  "random|v3ch honest clone": [
+   2,
+   6,
+   0
+  ],
+  "random|script": [
+   1,
+   7,
+   0
+  ],
+  "greedy|mcts48": [
+   0,
+   7,
+   1
+  ],
+  "greedy|v3ch honest clone": [
+   2,
+   6,
+   0
+  ],
+  "greedy|script": [
+   2,
+   6,
+   0
+  ],
+  "mcts48|v3ch honest clone": [
+   3,
+   5,
+   0
+  ],
+  "mcts48|script": [
+   1,
+   7,
+   0
+  ],
+  "v3ch honest clone|script": [
+   9,
+   11,
+   0
+  ],
+  "v3c clone|v3ch honest clone": [
+   4,
+   8,
+   0
+  ],
+  "v3c clone|script": [
+   3,
+   9,
+   0
+  ],
+  "v3c-guided search|script": [
+   7,
+   5,
+   0
+  ]
+ }
+}

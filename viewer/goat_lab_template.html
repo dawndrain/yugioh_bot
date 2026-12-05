@@ -1,0 +1,369 @@
+<title>Goat Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --ground:#F3EEE1; --surface:#FFFDF6; --ink:#262117; --ink2:#6A6152;
+  --line:#D8CFBA; --accent:#8A6410; --felt:#E3E9DE; --slot:#D5DECE;
+  --card:#F6EED9; --cardline:#C9B98F; --back:#7A5230; --back2:#5C3B20;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100;
+  --win:#1E7A3C; --tooltip:#262117; --tooltip-ink:#FFFDF6;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#12241B; --surface:#1B3227; --ink:#EDE7D6; --ink2:#A8B3A3;
+    --line:#2E4A3A; --accent:#D4A72C; --felt:#16291F; --slot:#20362A;
+    --card:#E9DEC3; --cardline:#B49E6C; --back:#6E482A; --back2:#4A2E18;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500;
+    --win:#5FC98A; --tooltip:#EDE7D6; --tooltip-ink:#12241B;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#12241B; --surface:#1B3227; --ink:#EDE7D6; --ink2:#A8B3A3;
+  --line:#2E4A3A; --accent:#D4A72C; --felt:#16291F; --slot:#20362A;
+  --card:#E9DEC3; --cardline:#B49E6C; --back:#6E482A; --back2:#4A2E18;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500;
+  --win:#5FC98A; --tooltip:#EDE7D6; --tooltip-ink:#12241B;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);
+  font-family:"Alegreya Sans",system-ui,sans-serif;font-size:16px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+header.hero{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;
+  border-bottom:2px solid var(--accent);padding-bottom:14px;margin-bottom:8px}
+h1{font-family:Cinzel,Georgia,serif;font-weight:700;font-size:2.1rem;margin:0;
+  letter-spacing:.04em}
+.sub{color:var(--ink2);font-size:1rem}
+h2{font-family:Cinzel,Georgia,serif;font-weight:600;font-size:1.3rem;
+  letter-spacing:.05em;margin:44px 0 6px;text-wrap:balance}
+.note{color:var(--ink2);font-size:.9rem;max-width:65ch}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 6px}
+.chip{background:var(--surface);border:1px solid var(--line);border-radius:6px;
+  padding:8px 14px;min-width:150px}
+.chip .g{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--ink2)}
+.chip .v{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:1.05rem}
+.chip .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;
+  padding:18px 20px;margin-top:14px}
+.ladder{display:grid;grid-template-columns:max-content 1fr max-content;gap:7px 12px;
+  align-items:center;font-variant-numeric:tabular-nums}
+.lname{font-weight:500;white-space:nowrap}
+.ltrack{position:relative;height:14px}
+.lbar{position:absolute;top:6px;left:0;height:2px;background:var(--line);right:0}
+.lstem{position:absolute;top:6px;height:2px}
+.ldot{position:absolute;top:0;width:14px;height:14px;border-radius:50%;
+  border:2px solid var(--surface);cursor:default}
+.lelo{font-family:"IBM Plex Mono",monospace;font-weight:600}
+.axis{display:flex;justify-content:space-between;color:var(--ink2);
+  font-family:"IBM Plex Mono",monospace;font-size:.75rem;margin-top:8px;
+  border-top:1px dashed var(--line);padding-top:4px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:.85rem;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+table{border-collapse:collapse;width:100%;margin-top:6px;font-variant-numeric:tabular-nums}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--ink2);
+  text-align:left;font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line)}
+td{padding:7px 10px;border-bottom:1px solid var(--line)}
+td.rec{font-family:"IBM Plex Mono",monospace}
+.tip{position:fixed;pointer-events:none;background:var(--tooltip);color:var(--tooltip-ink);
+  border-radius:6px;padding:6px 10px;font-size:.8rem;opacity:0;transition:opacity .12s;
+  z-index:50;max-width:260px}
+/* ------- replay theater ------- */
+.theater{background:var(--felt);border:1px solid var(--line);border-radius:10px;
+  padding:16px;margin-top:14px}
+.sideline{display:flex;justify-content:space-between;align-items:center;
+  font-family:"IBM Plex Mono",monospace;font-size:.85rem;margin:4px 2px;gap:8px;flex-wrap:wrap}
+.pname{font-weight:600;color:var(--ink)}
+.lp{font-size:1.25rem;font-weight:600}
+.counts{color:var(--ink2)}
+.zrow{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:5px 0}
+.handrow{display:flex;gap:5px;flex-wrap:wrap;min-height:40px;margin:4px 0}
+.slot{background:var(--slot);border-radius:5px;min-height:58px;border:1px dashed var(--line)}
+.cardt{background:var(--card);color:#2E2410;border:1px solid var(--cardline);
+  border-radius:5px;min-height:58px;padding:4px 6px;font-size:.72rem;line-height:1.2;
+  display:flex;flex-direction:column;justify-content:space-between;border-left-width:4px}
+.cardt .nm{font-weight:700;overflow:hidden;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cardt .st{font-family:"IBM Plex Mono",monospace;font-size:.68rem;color:#5C4A1E}
+.cardt.def{outline:2px solid var(--accent);outline-offset:-2px}
+.cardt.facedown{background:linear-gradient(135deg,var(--back) 25%,var(--back2) 25% 50%,var(--back) 50% 75%,var(--back2) 75%);color:#F0E3C8}
+.cardt.facedown .nm{opacity:.75;font-weight:400;font-style:italic}
+.handcard{background:var(--card);color:#2E2410;border:1px solid var(--cardline);
+  border-radius:4px;padding:3px 7px;font-size:.72rem;font-weight:600;max-width:130px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.centerbar{display:flex;align-items:center;gap:14px;margin:10px 0;
+  border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 4px}
+.stepno{font-family:"IBM Plex Mono",monospace;font-size:.8rem;color:var(--ink2);min-width:90px}
+.controls{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:6px;padding:6px 12px;font:inherit;font-size:.85rem;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.log{background:var(--surface);border:1px solid var(--line);border-radius:6px;
+  margin-top:10px;padding:10px 14px;height:170px;overflow-y:auto;
+  font-family:"IBM Plex Mono",monospace;font-size:.76rem;line-height:1.55}
+.log .cur{color:var(--accent);font-weight:600}
+.log .turnline{color:var(--ink2)}
+.winbanner{font-family:Cinzel,Georgia,serif;color:var(--win);font-weight:700;
+  text-align:center;font-size:1.05rem;margin-top:8px;display:none}
+footer{margin-top:52px;color:var(--ink2);font-size:.82rem;border-top:1px solid var(--line);
+  padding-top:12px}
+@media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+@media (max-width:640px){ .cardt{min-height:48px} h1{font-size:1.6rem} }
+</style>
+
+<div class="wrap">
+<header class="hero">
+  <h1>GOAT LAB</h1>
+  <div class="sub">Ladder &amp; replay theater for the goat-format bot project · updated Aug 21, 2026</div>
+</header>
+
+<h2>The Ladder</h2>
+<p class="note">Every current agent on one Elo scale, refit from scratch on
+<strong>post-shuffle games only</strong> (the deck-shuffle bug Dawn spotted in
+replays invalidated the previous ladder and every net trained before it —
+those agents retired). All goat-control mirrors, 8–12 games per pairing,
+draws count half; treat differences under ~80 points as noise. Script here
+is v3, after Dawn's play-by-play review fixed thirteen distinct play errors.</p>
+
+<div class="chips" id="chips"></div>
+
+<div class="panel">
+  <div class="ladder" id="ladder"></div>
+  <div class="axis"><span>1200</span><span>1400</span><span>1600</span><span>1800</span><span>2000</span></div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<h2>Key Duels</h2>
+<div class="panel">
+<table>
+<thead><tr><th>Matchup</th><th>Record (W-L-D)</th><th>What it showed</th></tr></thead>
+<tbody id="duels"></tbody>
+</table>
+</div>
+
+<h2>Deck Matchups</h2>
+<p class="note">First format-science slice: script v3 pilots both sides of
+every pairing, 50 games each (300 games, post-shuffle). Each cell is the row
+deck's record against the column deck. Caveat: the script's priorities were
+tuned around goat-control staples, so the other decks — chaos turbo
+especially, which lives on sequencing toward Black Luster Soldier — are
+piloted below their best. The table refits as the pilots improve.</p>
+<div class="panel" style="overflow-x:auto">
+<table>
+<thead><tr><th>Deck</th><th>vs Goat Control</th><th>vs Warrior</th>
+<th>vs Chaos Turbo</th><th>vs Panda Burn</th><th>Elo</th></tr></thead>
+<tbody>
+<tr><td>Goat Control</td><td class="rec">—</td><td class="rec">38–12</td>
+<td class="rec">43–7</td><td class="rec">40–10</td><td class="rec">1690</td></tr>
+<tr><td>Warrior</td><td class="rec">12–38</td><td class="rec">—</td>
+<td class="rec">25–25</td><td class="rec">43–7</td><td class="rec">1544</td></tr>
+<tr><td>Chaos Turbo</td><td class="rec">7–43</td><td class="rec">25–25</td>
+<td class="rec">—</td><td class="rec">21–29</td><td class="rec">1403</td></tr>
+<tr><td>Panda Burn</td><td class="rec">10–40</td><td class="rec">7–43</td>
+<td class="rec">29–21</td><td class="rec">—</td><td class="rec">1363</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Replay Theater</h2>
+<div class="controls" id="gamepick" style="margin:8px 0"></div>
+<p class="note" id="matchline"></p>
+<div class="theater" id="theater">
+  <div class="sideline"><span class="pname" id="p1name"></span>
+    <span class="lp" id="p1lp"></span><span class="counts" id="p1counts"></span></div>
+  <div class="handrow" id="p1hand"></div>
+  <div class="zrow" id="p1szone"></div>
+  <div class="zrow" id="p1mzone"></div>
+  <div class="centerbar">
+    <span class="stepno" id="stepno"></span>
+    <div class="controls">
+      <button id="btnStart" aria-label="jump to start">⏮</button>
+      <button id="btnPrev" aria-label="previous step">◀</button>
+      <button id="btnPlay" aria-label="autoplay">Play</button>
+      <button id="btnNext" aria-label="next step">▶</button>
+      <button id="btnEnd" aria-label="jump to end">⏭</button>
+    </div>
+    <input type="range" id="scrub" min="0" value="0" aria-label="scrub through game">
+  </div>
+  <div class="zrow" id="p0mzone"></div>
+  <div class="zrow" id="p0szone"></div>
+  <div class="handrow" id="p0hand"></div>
+  <div class="sideline"><span class="pname" id="p0name"></span>
+    <span class="lp" id="p0lp"></span><span class="counts" id="p0counts"></span></div>
+  <div class="log" id="log"></div>
+  <div class="winbanner" id="winbanner"></div>
+</div>
+<p class="note">Spectator view is omniscient: both hands are open and set cards
+are shown face-up in italics. Use ← → keys to step. Watch how the clone
+sets its flip effects and holds Scapegoat for the opponent's end phase.</p>
+
+<footer>Goat Lab · engine: ygopro-core (DUEL_MODE_GOAT, real 2005 rules) ·
+agents: scripted expert, UCT/PUCT search with transposition merging, and
+policy-value nets distilled from search · leaderboard refits as new
+generations land.</footer>
+</div>
+
+<div class="tip" id="tip" role="status"></div>
+
+<script id="replay-data" type="application/json">__REPLAYS_JSON__</script>
+<script>
+const GEN = {
+  g0:{label:"Baselines", col:"var(--s1)"},
+  g1:{label:"Handcrafted (script / search)", col:"var(--s2)"},
+  g2:{label:"v3 clones (script students)", col:"var(--s3)"},
+  g3:{label:"Net-guided search", col:"var(--s4)"},
+};
+const LADDER = [
+  {n:"v3c-guided search", e:1700, g:"g3", d:"PUCT with v3c priors + value · beats its teacher 7-5"},
+  {n:"script v3 (goat expert)", e:1642, g:"g1", d:"rule-based, tuned by Dawn's play review"},
+  {n:"v3ch honest clone", e:1577, g:"g2", d:"never sees hidden cards · ties omniscient script 6-6"},
+  {n:"plain MCTS (48 sims)", e:1544, g:"g1", d:"UCT + material heuristic + transpositions"},
+  {n:"v3c clone", e:1454, g:"g2", d:"omniscient-input clone, 90% action accuracy"},
+  {n:"random", e:1298, g:"g0", d:"uniform over legal moves"},
+  {n:"greedy 1-ply", e:1285, g:"g0", d:"material heuristic lookahead"},
+];
+const DUELS = [
+  ["v3c-guided search vs script v3","7-5-0","The loop still climbs post-fix: search over the clone edges the expert"],
+  ["v3ch honest vs script v3","6-6-0","Parity with an omniscient teacher, without peeking at hidden cards"],
+  ["v3ch honest vs plain MCTS","5-3-0","The raw policy net now outplays 48-sim heuristic search, no search needed"],
+  ["script v3 vs plain MCTS","7-1-0","Goat knowledge still beats shallow generic search"],
+  ["script v3 vs greedy","6-2-0","…and brute-force 1-ply lookahead"],
+  ["goat control vs chaos turbo (script mirror)","43-7-0","First deck-matrix result: goat control dominates at script level"],
+];
+const eloX = e => (e-1200)/(2000-1200)*100;
+const ladder = document.getElementById("ladder");
+const tip = document.getElementById("tip");
+for(const row of LADDER){
+  const name = document.createElement("div"); name.className="lname"; name.textContent=row.n;
+  const track = document.createElement("div"); track.className="ltrack";
+  const bar = document.createElement("div"); bar.className="lbar"; track.appendChild(bar);
+  const stem = document.createElement("div"); stem.className="lstem";
+  stem.style.background=GEN[row.g].col; stem.style.width=eloX(row.e)+"%"; track.appendChild(stem);
+  const dot = document.createElement("div"); dot.className="ldot";
+  dot.style.background=GEN[row.g].col; dot.style.left="calc("+eloX(row.e)+"% - 7px)";
+  dot.tabIndex=0;
+  const show=(ev)=>{tip.textContent=row.n+" · Elo "+row.e+" · "+row.d;
+    tip.style.opacity=1; tip.style.left=Math.min(ev.clientX+14,innerWidth-280)+"px";
+    tip.style.top=(ev.clientY+14)+"px";};
+  dot.addEventListener("mousemove",show);
+  dot.addEventListener("mouseleave",()=>tip.style.opacity=0);
+  dot.addEventListener("focus",(ev)=>{const r=dot.getBoundingClientRect();
+    show({clientX:r.left,clientY:r.bottom});});
+  dot.addEventListener("blur",()=>tip.style.opacity=0);
+  track.appendChild(dot);
+  const elo = document.createElement("div"); elo.className="lelo"; elo.textContent=row.e;
+  ladder.append(name,track,elo);
+}
+const legend = document.getElementById("legend");
+for(const g of Object.values(GEN)){
+  const s=document.createElement("span");
+  s.innerHTML='<i style="background:'+g.col+'"></i>'+g.label;
+  legend.appendChild(s);
+}
+const chips = document.getElementById("chips");
+[["Best agent","v3c-guided search","g3"],["Post-fix games","≈ 2,700","g1"],
+ ["Training samples","792 k","g2"],["Net clone accuracy","90%","g3"]]
+.forEach(([k,v,g])=>{const c=document.createElement("div");c.className="chip";
+  c.innerHTML='<div class="g">'+k+'</div><div class="v"><span class="dot" style="background:'+GEN[g].col+'"></span>'+v+'</div>';
+  chips.appendChild(c);});
+const duels=document.getElementById("duels");
+for(const [m,r,w] of DUELS){const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+m+"</td><td class='rec'>"+r+"</td><td>"+w+"</td>";
+  duels.appendChild(tr);}
+
+/* ---------------- replay theater ---------------- */
+const GAMES = JSON.parse(document.getElementById("replay-data").textContent);
+let R, S, NM;
+const nice = s => s.replace("nn:models/v1c.pt","v1c clone")
+  .replace("nn:models/v3ch.pt","v3ch honest clone")
+  .replace("nn:models/v3c.pt","v3c clone").replace("+"," · ");
+const scrub=document.getElementById("scrub");
+let cur=0, playing=null;
+const pick=document.getElementById("gamepick");
+GAMES.forEach((g,i)=>{
+  const b=document.createElement("button");
+  b.textContent=g.title;
+  b.onclick=()=>loadGame(i);
+  pick.appendChild(b);
+});
+function loadGame(i){
+  if(playing){clearInterval(playing);playing=null;
+    document.getElementById("btnPlay").textContent="Play";}
+  R=GAMES[i].data; S=R.steps; NM=R.names; cur=0;
+  [...pick.children].forEach((b,j)=>
+    b.style.borderColor = j===i ? "var(--accent)" : "var(--line)");
+  document.getElementById("p0name").textContent = nice(R.players[0]);
+  document.getElementById("p1name").textContent = nice(R.players[1]);
+  document.getElementById("matchline").textContent =
+    GAMES[i].note + " — " + nice(R.players[0]) + "  vs  " +
+    nice(R.players[1]) + ", " + S.length + " steps, omniscient view.";
+  scrub.max=S.length-1;
+  render();
+}
+const posFacedown = p => (p & 0xA) !== 0;
+const posDefense = p => (p & 0xC) !== 0;
+function cardTile(z){
+  const div=document.createElement("div");
+  if(!z){div.className="slot";return div;}
+  div.className="cardt"+(posFacedown(z.p)?" facedown":"")+(posDefense(z.p)?" def":"");
+  const nm=document.createElement("div");nm.className="nm";
+  nm.textContent=NM[z.c]||("#"+z.c);div.appendChild(nm);
+  if(z.a!==undefined){const st=document.createElement("div");st.className="st";
+    st.textContent=z.a+" / "+z.d;div.appendChild(st);}
+  return div;
+}
+function render(){
+  const st=S[cur];
+  for(const [pi,rev] of [[0,false],[1,true]]){
+    const b=st.board[pi];
+    document.getElementById("p"+pi+"lp").textContent=b.lp+" LP";
+    document.getElementById("p"+pi+"counts").textContent=
+      "deck "+b.deck+" · grave "+b.grave.length+" · banished "+b.removed.length;
+    const mz=document.getElementById("p"+pi+"mzone"); mz.replaceChildren();
+    const sz=document.getElementById("p"+pi+"szone"); sz.replaceChildren();
+    const zones = rev ? [...b.mzone].reverse() : b.mzone;
+    const szones = rev ? [...b.szone].reverse() : b.szone;
+    zones.forEach(z=>mz.appendChild(cardTile(z)));
+    szones.forEach(z=>sz.appendChild(cardTile(z)));
+    const h=document.getElementById("p"+pi+"hand"); h.replaceChildren();
+    b.hand.forEach(c=>{const d=document.createElement("div");d.className="handcard";
+      d.textContent=NM[c]||("#"+c);d.title=NM[c]||"";h.appendChild(d);});
+  }
+  document.getElementById("stepno").textContent="step "+(cur+1)+" / "+S.length;
+  scrub.value=cur;
+  const log=document.getElementById("log"); log.replaceChildren();
+  for(let i=Math.max(0,cur-6);i<=cur;i++){
+    for(const line of S[i].log){
+      const d=document.createElement("div");
+      if(i===cur)d.className="cur";
+      else if(line.startsWith("——"))d.className="turnline";
+      d.textContent=line;log.appendChild(d);
+    }
+  }
+  log.scrollTop=log.scrollHeight;
+  const wb=document.getElementById("winbanner");
+  if(cur===S.length-1 && R.winner!==null && R.winner!==2){
+    wb.style.display="block";
+    wb.textContent="⚔ "+nice(R.players[R.winner])+" wins the duel ⚔";
+  } else wb.style.display="none";
+}
+function go(i){cur=Math.max(0,Math.min(S.length-1,i));render();}
+document.getElementById("btnPrev").onclick=()=>go(cur-1);
+document.getElementById("btnNext").onclick=()=>go(cur+1);
+document.getElementById("btnStart").onclick=()=>go(0);
+document.getElementById("btnEnd").onclick=()=>go(S.length-1);
+const btnPlay=document.getElementById("btnPlay");
+btnPlay.onclick=()=>{
+  if(playing){clearInterval(playing);playing=null;btnPlay.textContent="Play";return;}
+  btnPlay.textContent="Pause";
+  playing=setInterval(()=>{if(cur>=S.length-1){clearInterval(playing);playing=null;
+    btnPlay.textContent="Play";}else go(cur+1);},900);
+};
+scrub.addEventListener("input",e=>go(+e.target.value));
+addEventListener("keydown",e=>{
+  if(e.key==="ArrowRight"){go(cur+1);e.preventDefault();}
+  if(e.key==="ArrowLeft"){go(cur-1);e.preventDefault();}
+});
+loadGame(0);
+</script>

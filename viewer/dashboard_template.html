@@ -1,0 +1,339 @@
+<meta charset="utf-8">
+<title>Goat Loop Dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --ground: #f1f3ee;
+  --panel: #fbfbf9;
+  --panel-2: #e8ebe5;
+  --ink: #171d1a;
+  --ink-2: #5c6862;
+  --ink-3: #8d978f;
+  --rule: #d5dad4;
+  --accent: #8a6a1c;
+  --accent-ink: #fffaf0;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a;
+  --good: #0ca30c; --warn: #fab219; --crit: #d03b3b;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #141715; --panel: #1c201d; --panel-2: #262b28;
+    --ink: #eef0ec; --ink-2: #a6aea8; --ink-3: #737b75; --rule: #30362f;
+    --accent: #d1b05a; --accent-ink: #1a1508;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #141715; --panel: #1c201d; --panel-2: #262b28;
+  --ink: #eef0ec; --ink-2: #a6aea8; --ink-3: #737b75; --rule: #30362f;
+  --accent: #d1b05a; --accent-ink: #1a1508;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--body); font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px;
+  border-bottom: 2px solid var(--ink); padding-bottom: 10px; margin-bottom: 18px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 34px; margin: 0;
+  letter-spacing: .01em; text-wrap: balance; }
+.eyebrow { font-family: var(--display); font-weight: 500; text-transform: uppercase;
+  letter-spacing: .12em; font-size: 12px; color: var(--ink-2); }
+.status { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.status b { color: var(--ink); font-weight: 500; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-bottom: 20px; }
+.tile { background: var(--panel); padding: 12px 14px; }
+.tile .k { font-family: var(--display); text-transform: uppercase; letter-spacing: .1em;
+  font-size: 11px; color: var(--ink-2); }
+.tile .v { font-family: var(--mono); font-size: 24px; font-weight: 500; line-height: 1.2;
+  font-variant-numeric: tabular-nums; margin-top: 4px; }
+.tile .s { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tile.lead .v { color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--rule); padding: 12px 14px 8px; min-width: 0; }
+.panel h2 { font-family: var(--display); font-weight: 600; font-size: 18px; margin: 0 0 2px;
+  letter-spacing: .01em; }
+.panel .sub { font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--ground);
+  font-family: var(--mono); font-size: 11.5px; padding: 6px 8px; border-radius: 3px;
+  white-space: pre; display: none; z-index: 2; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.axis text { fill: var(--ink-2); font-family: var(--mono); font-size: 10.5px; }
+.axis line, .axis path { stroke: var(--rule); }
+.gridline { stroke: var(--rule); stroke-dasharray: 2 3; }
+.zero { stroke: var(--ink-3); }
+.hair { stroke: var(--ink-3); stroke-width: 1; display: none; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums; font-family: var(--mono); white-space: nowrap; }
+th { font-family: var(--display); text-transform: uppercase; letter-spacing: .08em;
+  font-size: 11px; color: var(--ink-2); font-weight: 500; }
+th:first-child, td:first-child { text-align: left; }
+.scroll { overflow-x: auto; }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px;
+  font-family: var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.pill.good { background: var(--good); color: #fff; }
+.pill.warn { background: var(--warn); color: #1a1508; }
+.pill.crit { background: var(--crit); color: #fff; }
+.pill.neutral { background: var(--panel-2); color: var(--ink-2); }
+.wide { grid-column: 1 / -1; }
+.empty { color: var(--ink-2); padding: 20px 0; }
+@media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .panel { padding: 10px; } }
+.mark{stroke:var(--ink2,#999);stroke-dasharray:3 3;opacity:.6}
+.marklbl{font-size:9px;fill:var(--ink2,#999);opacity:.9}
+.chips{white-space:nowrap}.chip{display:inline-block;margin:0 4px 2px 0;padding:1px 7px;border-radius:10px;font-size:.66rem;background:var(--accent-soft,rgba(80,120,200,.15));color:var(--accent,#2b5fb3);text-decoration:none;border:1px solid var(--accent-line,rgba(80,120,200,.35))}.chip:hover{filter:brightness(1.1)}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Yu-Gi-Oh GOAT format · self-play loop</div>
+      <h1 id="title">Goat Loop Dashboard</h1>
+    </div>
+    <div class="status" id="status">loading…</div>
+  </header>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+window.DASH = /*__DATA__*/null;
+
+const fmt = (x, d = 0) => (x == null || isNaN(x)) ? "–" : Number(x).toLocaleString(undefined, {maximumFractionDigits: d, minimumFractionDigits: d});
+const signed = (x, d = 0) => (x == null || isNaN(x)) ? "–" : (x > 0 ? "+" : "") + fmt(x, d);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const ago = s => { if (s < 90) return Math.round(s) + "s"; if (s < 5400) return Math.round(s / 60) + "m"; if (s < 172800) return (s / 3600).toFixed(1) + "h"; return (s / 86400).toFixed(1) + "d"; };
+
+// ---- charts: one x scale (generation), hover crosshair + tooltip ---------
+let MARKS = [];
+function lineChart(root, spec) {
+  // spec: {series:[{name,color,values:[{x,y,lo,hi}]}], y:{min,max,fmt}, height}
+  const W = 560, H = spec.height || 200, m = {t: 10, r: 14, b: 26, l: 46};
+  const xs = [...new Set(spec.series.flatMap(s => s.values.map(v => v.x)))].sort((a, b) => a - b);
+  if (!xs.length) { root.appendChild(el("div", "empty", "no data yet")); return; }
+  const ys = spec.series.flatMap(s => s.values.flatMap(v => [v.y, v.lo, v.hi].filter(n => n != null && isFinite(n))));
+  let ymin = spec.y && spec.y.min != null ? spec.y.min : Math.min(...ys), ymax = spec.y && spec.y.max != null ? spec.y.max : Math.max(...ys);
+  if (ymin === ymax) { ymin -= 1; ymax += 1; }
+  if (!(spec.y && spec.y.min != null)) ymin -= (ymax - ymin) * .08;
+  if (!(spec.y && spec.y.max != null)) ymax += (ymax - ymin) * .08;
+  const x0 = xs[0], x1 = xs[xs.length - 1] === x0 ? x0 + 1 : xs[xs.length - 1];
+  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = y => m.t + (1 - (y - ymin) / (ymax - ymin)) * (H - m.t - m.b);
+  const yf = (spec.y && spec.y.fmt) || (v => fmt(v, 2));
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const g = (cls) => { const e = document.createElementNS(ns, "g"); if (cls) e.setAttribute("class", cls); svg.appendChild(e); return e; };
+  const axis = g("axis");
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const y = ymin + (ymax - ymin) * i / ticks;
+    const ln = document.createElementNS(ns, "line");
+    ln.setAttribute("x1", m.l); ln.setAttribute("x2", W - m.r); ln.setAttribute("y1", Y(y)); ln.setAttribute("y2", Y(y));
+    ln.setAttribute("class", "gridline"); axis.appendChild(ln);
+    const t = document.createElementNS(ns, "text"); t.setAttribute("x", m.l - 6); t.setAttribute("y", Y(y) + 3.5); t.setAttribute("text-anchor", "end"); t.textContent = yf(y); axis.appendChild(t);
+  }
+  if (ymin < 0 && ymax > 0) { const z = document.createElementNS(ns, "line"); z.setAttribute("x1", m.l); z.setAttribute("x2", W - m.r); z.setAttribute("y1", Y(0)); z.setAttribute("y2", Y(0)); z.setAttribute("class", "zero"); axis.appendChild(z); }
+  const step = Math.max(1, Math.ceil(xs.length / 8));
+  xs.forEach((x, i) => { if (i % step && i !== xs.length - 1) return; const t = document.createElementNS(ns, "text"); t.setAttribute("x", X(x)); t.setAttribute("y", H - 8); t.setAttribute("text-anchor", "middle"); t.textContent = "g" + x; axis.appendChild(t); });
+  spec.series.forEach(s => {
+    const v = s.values.filter(p => p.y != null && isFinite(p.y)).sort((a, b) => a.x - b.x);
+    if (!v.length) return;
+    if (v.some(p => p.lo != null)) {
+      const band = document.createElementNS(ns, "path");
+      const up = v.filter(p => p.lo != null).map(p => `${X(p.x)},${Y(p.hi)}`);
+      const dn = v.filter(p => p.lo != null).map(p => `${X(p.x)},${Y(p.lo)}`).reverse();
+      band.setAttribute("d", "M" + up.concat(dn).join("L") + "Z");
+      band.setAttribute("fill", s.color); band.setAttribute("opacity", ".14"); svg.appendChild(band);
+    }
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", v.map((q, i) => (i ? "L" : "M") + X(q.x) + "," + Y(q.y)).join(""));
+    p.setAttribute("fill", "none"); p.setAttribute("stroke", s.color); p.setAttribute("stroke-width", "2"); p.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(p);
+    v.forEach((q, i) => { const c = document.createElementNS(ns, "circle"); c.setAttribute("cx", X(q.x)); c.setAttribute("cy", Y(q.y)); c.setAttribute("r", i === v.length - 1 ? 4 : 2.5); c.setAttribute("fill", s.color); c.setAttribute("stroke", "var(--panel)"); c.setAttribute("stroke-width", "1.5"); svg.appendChild(c); });
+  });
+  (spec.marks || MARKS || []).forEach(mk => {
+    if (mk.gen < x0 || mk.gen > x1) return;
+    const ln = document.createElementNS(ns, "line"); ln.setAttribute("x1", X(mk.gen)); ln.setAttribute("x2", X(mk.gen)); ln.setAttribute("y1", m.t); ln.setAttribute("y2", H - m.b); ln.setAttribute("class", "mark"); svg.appendChild(ln);
+    const t = document.createElementNS(ns, "text"); t.setAttribute("x", X(mk.gen) + 3); t.setAttribute("y", m.t + 9); t.setAttribute("class", "marklbl"); t.textContent = mk.label; svg.appendChild(t);
+  });
+  const hair = document.createElementNS(ns, "line"); hair.setAttribute("class", "hair"); hair.setAttribute("y1", m.t); hair.setAttribute("y2", H - m.b); svg.appendChild(hair);
+  const wrap = el("div", "chart"); wrap.appendChild(svg); const tip = el("div", "tip"); wrap.appendChild(tip); root.appendChild(wrap);
+  svg.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(); const px = (ev.clientX - r.left) / r.width * W;
+    let best = xs[0]; xs.forEach(x => { if (Math.abs(X(x) - px) < Math.abs(X(best) - px)) best = x; });
+    hair.setAttribute("x1", X(best)); hair.setAttribute("x2", X(best)); hair.style.display = "block";
+    tip.textContent = "gen " + best + "\n" + spec.series.map(s => { const q = s.values.find(v => v.x === best); return q && q.y != null ? `${s.name.padEnd(12)} ${yf(q.y)}${q.lo != null ? `  [${yf(q.lo)}, ${yf(q.hi)}]` : ""}` : null; }).filter(Boolean).join("\n");
+    tip.style.display = "block";
+    const left = (ev.clientX - r.left) + (px > W * .6 ? -tip.offsetWidth - 12 : 12);
+    tip.style.left = left + "px"; tip.style.top = Math.max(0, ev.clientY - r.top - 20) + "px";
+  });
+  svg.addEventListener("mouseleave", () => { hair.style.display = "none"; tip.style.display = "none"; });
+}
+
+function stackedBars(root, spec) {
+  // spec: {cats:[{x, parts:[{name,color,v}]}], y:{fmt}}
+  const W = 560, H = 180, m = {t: 10, r: 14, b: 26, l: 46};
+  const cats = spec.cats; if (!cats.length) { root.appendChild(el("div", "empty", "no data yet")); return; }
+  const tot = Math.max(...cats.map(c => c.parts.reduce((a, p) => a + (p.v || 0), 0)), 1);
+  const ns = "http://www.w3.org/2000/svg"; const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const bw = (W - m.l - m.r) / cats.length; const Y = v => m.t + (1 - v / tot) * (H - m.t - m.b);
+  const axis = document.createElementNS(ns, "g"); axis.setAttribute("class", "axis"); svg.appendChild(axis);
+  for (let i = 0; i <= 4; i++) { const v = tot * i / 4; const ln = document.createElementNS(ns, "line"); ln.setAttribute("x1", m.l); ln.setAttribute("x2", W - m.r); ln.setAttribute("y1", Y(v)); ln.setAttribute("y2", Y(v)); ln.setAttribute("class", "gridline"); axis.appendChild(ln); const t = document.createElementNS(ns, "text"); t.setAttribute("x", m.l - 6); t.setAttribute("y", Y(v) + 3.5); t.setAttribute("text-anchor", "end"); t.textContent = spec.y.fmt(v); axis.appendChild(t); }
+  const step = Math.max(1, Math.ceil(cats.length / 8));
+  const wrap = el("div", "chart"); const tip = el("div", "tip");
+  cats.forEach((c, i) => {
+    let acc = 0; const x = m.l + i * bw + bw * .15, w = bw * .7;
+    c.parts.forEach(p => { if (!p.v) return; const r = document.createElementNS(ns, "rect"); r.setAttribute("x", x); r.setAttribute("width", w); r.setAttribute("y", Y(acc + p.v)); r.setAttribute("height", Math.max(0, Y(acc) - Y(acc + p.v) - 1)); r.setAttribute("fill", p.color); svg.appendChild(r); acc += p.v; });
+    if (!(i % step) || i === cats.length - 1) { const t = document.createElementNS(ns, "text"); t.setAttribute("class", "axis"); t.setAttribute("x", x + w / 2); t.setAttribute("y", H - 8); t.setAttribute("text-anchor", "middle"); t.textContent = "g" + c.x; axis.appendChild(t); }
+    const hit = document.createElementNS(ns, "rect"); hit.setAttribute("x", m.l + i * bw); hit.setAttribute("width", bw); hit.setAttribute("y", m.t); hit.setAttribute("height", H - m.t - m.b); hit.setAttribute("fill", "transparent"); svg.appendChild(hit);
+    hit.addEventListener("mousemove", ev => { const r = svg.getBoundingClientRect(); tip.textContent = "gen " + c.x + "\n" + c.parts.map(p => `${p.name.padEnd(10)} ${spec.y.fmt(p.v || 0)}`).join("\n") + `\ntotal      ${spec.y.fmt(acc)}`; tip.style.display = "block"; tip.style.left = (ev.clientX - r.left + (i > cats.length * .6 ? -tip.offsetWidth - 12 : 12)) + "px"; tip.style.top = Math.max(0, ev.clientY - r.top - 20) + "px"; });
+    hit.addEventListener("mouseleave", () => tip.style.display = "none");
+  });
+  wrap.appendChild(svg); wrap.appendChild(tip); root.appendChild(wrap);
+}
+
+function legend(root, items) { const l = el("div", "legend"); items.forEach(i => l.appendChild(el("span", null, `<i style="background:${i.color}"></i>${i.name}`))); root.appendChild(l); }
+function panel(title, sub, wide) { const p = el("div", "panel" + (wide ? " wide" : "")); p.appendChild(el("h2", null, title)); if (sub) p.appendChild(el("div", "sub", sub)); return p; }
+
+// ---- page ----------------------------------------------------------------
+function render(D) {
+  const gens = D.gens || [];
+  const cfg = D.config || {};
+  document.getElementById("title").textContent = "Goat Loop · " + (D.run || "run");
+  document.title = "Goat Loop · " + (D.run || "run");
+  const last = gens[gens.length - 1] || {};
+  const S1 = getComputedStyle(document.documentElement).getPropertyValue("--s1").trim() || "#2a78d6";
+  const S2 = getComputedStyle(document.documentElement).getPropertyValue("--s2").trim() || "#eb6834";
+  const S3 = getComputedStyle(document.documentElement).getPropertyValue("--s3").trim() || "#1baf7a";
+  const now = Date.now() / 1000;
+  const lastT = Math.max(...gens.flatMap(g => ["selfplay", "train", "anchor", "disk"].map(k => g[k] ? g[k].t : 0)), 0);
+  const stage = last.anchor ? "anchor done" : last.train ? "trained" : last.selfplay ? "self-play done" : "starting";
+  document.getElementById("status").innerHTML = `${gens.length} generation${gens.length === 1 ? "" : "s"} · gen ${last.gen ?? "–"} <b>${stage}</b> · last event ${lastT ? ago(now - lastT) + " ago" : "–"} · ${cfg.games || "?"} games/gen @ ${cfg.sims || "?"} sims${D.built_at ? " · built " + ago(now - D.built_at) + " ago" : ""}`;
+
+  // tiles
+  const anc = gens.filter(g => g.anchor && g.anchor.games).map(g => g.anchor);
+  const la = anc[anc.length - 1];
+  const bestElo = anc.length ? Math.max(...anc.map(a => a.elo_diff)) : null;
+  const totalGames = gens.reduce((a, g) => a + ((g.selfplay || {}).games || 0), 0);
+  const totalSamples = gens.reduce((a, g) => a + ((g.selfplay || {}).samples || 0), 0);
+  const spg = last.selfplay ? last.selfplay.secs_per_game : null;
+  const wall = last.selfplay ? (last.selfplay.wall || 0) + ((last.train || {}).wall || 0) + ((last.anchor || {}).wall || 0) : null;
+  const tiles = document.getElementById("tiles");
+  const tile = (k, v, s, lead) => { const t = el("div", "tile" + (lead ? " lead" : "")); t.appendChild(el("div", "k", k)); t.appendChild(el("div", "v", v)); t.appendChild(el("div", "s", s || "")); tiles.appendChild(t); };
+  tile("vs " + (cfg.anchor || "anchor"), la ? signed(la.elo_diff) + " Elo" : "–", la ? `gen ${anc.length ? gens.filter(g => g.anchor && g.anchor.games).slice(-1)[0].gen : ""} · ${la.a}-${la.b}-${la.draws} · [${signed(la.elo_ci95[0])}, ${signed(la.elo_ci95[1])}]` : "no anchor match yet", true);
+  tile("best so far", bestElo != null ? signed(bestElo) + " Elo" : "–", bestElo != null ? "gen " + gens.filter(g => g.anchor && g.anchor.elo_diff === bestElo)[0].gen : "");
+  tile("LP margin", la ? signed(la.lp_margin * 8000) + " LP" : "–", la ? `± ${fmt(la.lp_margin_se * 8000)} · cards ${signed(la.card_margin, 2)}` : "");
+  tile("self-play games", fmt(totalGames), fmt(totalSamples) + " samples");
+  tile("secs / game", spg != null ? fmt(spg, 1) : "–", last.selfplay ? `${fmt(last.selfplay.games)} games in ${ago(last.selfplay.wall)}` : "");
+  tile("gen wall time", wall != null ? ago(wall) : "–", last.selfplay ? `play ${ago(last.selfplay.wall)} · train ${ago((last.train || {}).wall || 0)} · eval ${ago((last.anchor || {}).wall || 0)}` : "");
+  tile("disk free", last.disk ? fmt(last.disk.free_gb) + " GB" : "–", "");
+
+  const grid = document.getElementById("grid");
+  MARKS = D.marks || [];
+  // strength
+  let p = panel("Strength vs " + (cfg.anchor || "anchor"), `Net-guided search (${cfg.anchor_sims || cfg.sims || "?"} sims) against the anchor, ${cfg.anchor_games || "?"} games per generation; band = bootstrap 95% interval`);
+  const anchorNames = [...new Set(gens.flatMap(g => [g.anchor, ...(g.anchors_extra || [])].filter(a => a && a.games).map(a => a.anchor)))];
+  const anchorSeries = anchorNames.map((nm, i) => ({name: "vs " + nm, color: [S1, S2, S3][i % 3], values: gens.map(g => { const a = [g.anchor, ...(g.anchors_extra || [])].find(a => a && a.games && a.anchor === nm); return a ? {x: g.gen, y: a.elo_diff, lo: a.elo_ci95[0], hi: a.elo_ci95[1]} : null; }).filter(Boolean)}));
+  lineChart(p, {series: anchorSeries, y: {fmt: v => signed(v)}});
+  legend(p, anchorSeries.map(s => ({name: s.name, color: s.color})));
+  grid.appendChild(p);
+  p = panel("Margins", "Mean surviving life points and cards (hand + field) at game end, from the anchor match; do not saturate like a win rate");
+  lineChart(p, {series: [{name: "LP margin", color: S2, values: gens.filter(g => g.anchor && g.anchor.games).map(g => ({x: g.gen, y: g.anchor.lp_margin * 8000, lo: (g.anchor.lp_margin - 2 * g.anchor.lp_margin_se) * 8000, hi: (g.anchor.lp_margin + 2 * g.anchor.lp_margin_se) * 8000}))}], y: {fmt: v => signed(v)}});
+  lineChart(p, {height: 120, series: [{name: "card margin", color: S3, values: gens.filter(g => g.anchor && g.anchor.games).map(g => ({x: g.gen, y: g.anchor.card_margin, lo: g.anchor.card_margin - 2 * g.anchor.card_margin_se, hi: g.anchor.card_margin + 2 * g.anchor.card_margin_se}))}], y: {fmt: v => signed(v, 1)}});
+  legend(p, [{name: "LP margin", color: S2}, {name: "card margin", color: S3}]);
+  grid.appendChild(p);
+  // training
+  const tr = gens.filter(g => g.train && g.train.val_p != null);
+  p = panel("Policy", "Validation cross-entropy against the improved-policy target, and top-1 agreement");
+  lineChart(p, {series: [{name: "val CE", color: S1, values: tr.map(g => ({x: g.gen, y: g.train.val_p}))}, {name: "train CE", color: S2, values: tr.map(g => ({x: g.gen, y: (g.train.history && g.train.history.length) ? g.train.history[g.train.history.length - 1].train_p : null}))}], y: {min: 0, fmt: v => fmt(v, 2)}});
+  lineChart(p, {height: 120, series: [{name: "val top-1", color: S3, values: tr.map(g => ({x: g.gen, y: g.train.val_acc}))}], y: {min: 0, max: 1, fmt: v => fmt(v * 100) + "%"}});
+  legend(p, [{name: "val CE", color: S1}, {name: "train CE", color: S2}, {name: "val top-1", color: S3}]);
+  grid.appendChild(p);
+  p = panel("Value and aux heads", "Value MSE on the (outcome, root-Q) mix residual; aux = win/draw/loss CE + LP-margin MSE");
+  lineChart(p, {series: [{name: "val value MSE", color: S2, values: tr.map(g => ({x: g.gen, y: g.train.val_v}))}], y: {min: 0, fmt: v => fmt(v, 3)}});
+  lineChart(p, {height: 120, series: [{name: "val aux", color: S1, values: tr.map(g => ({x: g.gen, y: g.train.val_aux}))}, {name: "value err (outcome units)", color: S3, values: tr.map(g => ({x: g.gen, y: g.train.val_v_outcome}))}], y: {min: 0, fmt: v => fmt(v, 2)}});
+  legend(p, [{name: "value MSE (residual)", color: S2}, {name: "aux loss", color: S1}, {name: "value error in outcome units", color: S3}]);
+  grid.appendChild(p);
+  // selfplay health
+  const sp = gens.filter(g => g.selfplay && g.selfplay.games);
+  p = panel("Self-play outcomes", "Share of games won by the player going first, second, or drawn (turn cap / deck-out / stall)");
+  lineChart(p, {series: [
+    {name: "first wins", color: S1, values: sp.map(g => ({x: g.gen, y: g.selfplay.p0_wins / g.selfplay.games}))},
+    {name: "second wins", color: S2, values: sp.map(g => ({x: g.gen, y: g.selfplay.p1_wins / g.selfplay.games}))},
+    {name: "draws", color: S3, values: sp.map(g => ({x: g.gen, y: g.selfplay.draws / g.selfplay.games}))}], y: {min: 0, max: 1, fmt: v => fmt(v * 100) + "%"}});
+  legend(p, [{name: "first player wins", color: S1}, {name: "second player wins", color: S2}, {name: "draws", color: S3}]);
+  p = panel("Game length", "mean turns per self-play game; anchor games' mean turns for comparison");
+  lineChart(p, {series: [{name: "self-play turns", color: S1, values: gens.filter(g => g.games && g.games.mean_turns != null).map(g => ({x: g.gen, y: g.games.mean_turns}))}, {name: "anchor turns", color: S2, values: gens.filter(g => g.anchor && g.anchor.mean_turns != null).map(g => ({x: g.gen, y: g.anchor.mean_turns}))}], y: {min: 0, fmt: v => fmt(v, 1)}});
+  legend(p, [{name: "self-play", color: S1}, {name: "anchor games", color: S2}]);
+  grid.appendChild(p);
+  p = panel("Throughput", "Seconds per self-play game (wall per worker) and samples per generation");
+  lineChart(p, {series: [{name: "secs/game", color: S1, values: sp.map(g => ({x: g.gen, y: g.selfplay.secs_per_game}))}], y: {min: 0, fmt: v => fmt(v)}});
+  lineChart(p, {height: 120, series: [{name: "samples", color: S3, values: sp.map(g => ({x: g.gen, y: g.selfplay.samples}))}, {name: "policy rows", color: S2, values: sp.map(g => ({x: g.gen, y: g.selfplay.policy_rows}))}], y: {min: 0, fmt: v => fmt(v)}});
+  legend(p, [{name: "secs per game", color: S1}, {name: "samples", color: S3}, {name: "policy rows", color: S2}]);
+  grid.appendChild(p);
+  p = panel("Wall time per generation", "Where the hours go: self-play, training, anchor match");
+  stackedBars(p, {cats: gens.filter(g => g.selfplay).map(g => ({x: g.gen, parts: [{name: "self-play", color: S1, v: (g.selfplay.wall || 0) / 60}, {name: "train", color: S2, v: ((g.train || {}).wall || 0) / 60}, {name: "anchor", color: S3, v: ((g.anchor || {}).wall || 0) / 60}]})), y: {fmt: v => (v < 10 ? fmt(v, 1) : fmt(v)) + "m"}});
+  legend(p, [{name: "self-play", color: S1}, {name: "train", color: S2}, {name: "anchor match", color: S3}]);
+  grid.appendChild(p);
+  // game length histogram (latest gen)
+  const lg = sp[sp.length - 1];
+  p = panel("Game length, latest generation", lg ? `gen ${lg.gen}: turns per game, ${lg.games ? lg.games.n : "?"} games` : "");
+  if (lg && lg.games && lg.games.turns_hist) {
+    const h = lg.games.turns_hist;
+    stackedBars(p, {cats: h.bins.map((b, i) => ({x: i * h.width, parts: [{name: "games", color: S1, v: b}]})), y: {fmt: v => fmt(v)}});
+    p.querySelectorAll("text").forEach(t => { if (/^g\d+$/.test(t.textContent)) t.textContent = t.textContent.slice(1) + "+"; });
+  } else p.appendChild(el("div", "empty", "no games yet"));
+  grid.appendChild(p);
+  // generations table
+  p = panel("Generations", "One row per generation; the anchor result carries its bootstrap interval", true);
+  const sc = el("div", "scroll");
+  const rows = gens.map(g => { const a = g.anchor || {}, s = g.selfplay || {}, t = g.train || {};
+    const cls = !a.games ? "neutral" : a.elo_ci95 && a.elo_ci95[0] > 0 ? "good" : a.elo_ci95 && a.elo_ci95[1] < 0 ? "crit" : "warn";
+    const lbl = !a.games ? "pending" : cls === "good" ? "ahead" : cls === "crit" ? "behind" : "even";
+    return `<tr><td>gen ${g.gen}</td><td>${fmt(s.games)}</td><td>${fmt(s.samples)}</td><td>${fmt(s.policy_rows)}</td><td>${s.secs_per_game != null ? fmt(s.secs_per_game, 1) : "–"}</td><td>${s.games ? fmt(100 * s.draws / s.games) + "%" : "–"}</td><td>${t.val_p != null ? fmt(t.val_p, 3) : "–"}</td><td>${t.val_acc != null ? fmt(100 * t.val_acc) + "%" : "–"}</td><td>${t.val_v != null ? fmt(t.val_v, 4) : "–"}</td><td>${a.games ? `${a.a}-${a.b}-${a.draws}` : "–"}</td><td>${a.games ? signed(a.elo_diff) + ` [${signed(a.elo_ci95[0])}, ${signed(a.elo_ci95[1])}]` : "–"}</td><td>${a.games ? signed(a.lp_margin * 8000) : "–"}</td><td><span class="pill ${cls}">${lbl}</span></td><td class="chips">${[["self", "self-play"], ["script", "vs script"], ["gs48", "vs script prior"]].map(([k, n]) => (D.replays || []).includes(`gen${g.gen}_${k}`) && D.theater ? `<a class="chip" href="${D.theater}#g=gen${g.gen}_${k}" target="_blank" rel="noopener">${n}</a>` : "").join("")}</td></tr>`; }).reverse().join("");
+  sc.innerHTML = `<table><thead><tr><th>gen</th><th>games</th><th>samples</th><th>policy rows</th><th>s/game</th><th>draws</th><th>val CE</th><th>top-1</th><th>val MSE</th><th>anchor W-L-D</th><th>Elo diff</th><th>LP margin</th><th>read</th><th>replays</th></tr></thead><tbody>${rows || '<tr><td colspan="14" class="empty">no generations yet</td></tr>'}</tbody></table>`;
+  p.appendChild(sc); grid.appendChild(p);
+  // deck matrix
+  const dk = D.deck || {};
+  const names = [...new Set(Object.keys(dk).flatMap(k => k.split("|")))].sort();
+  p = panel("Deck matchups in self-play", "Row deck going first vs column deck going second: first-player win rate (games)");
+  if (names.length) {
+    const cells = names.map(r => `<tr><td>${r}</td>` + names.map(c => { const v = dk[`${r}|${c}`]; if (!v) return "<td>–</td>"; const n = v[0] + v[1] + v[2]; return `<td>${fmt(100 * (v[0] + .5 * v[2]) / n)}% (${n})</td>`; }).join("") + "</tr>").join("");
+    const s2 = el("div", "scroll"); s2.innerHTML = `<table><thead><tr><th>first \\ second</th>${names.map(n => `<th>${n}</th>`).join("")}</tr></thead><tbody>${cells}</tbody></table>`; p.appendChild(s2);
+  } else p.appendChild(el("div", "empty", "no games yet"));
+  grid.appendChild(p);
+  // latest anchor games
+  const L = D.latest || {};
+  p = panel("Latest anchor match", L.a ? `${L.a} vs ${L.b} (${L.file})` : "");
+  if (L.games && L.games.length) {
+    const s3 = el("div", "scroll");
+    s3.innerHTML = `<table><thead><tr><th>game</th><th>result</th><th>first</th><th>turns</th><th>decisions</th><th>LP a</th><th>LP b</th><th>cards a</th><th>cards b</th><th>secs</th></tr></thead><tbody>` + L.games.map(g => `<tr><td>${g.game}</td><td><span class="pill ${g.result === "a" ? "good" : g.result === "b" ? "crit" : "neutral"}">${g.result === "a" ? "A wins" : g.result === "b" ? "B wins" : g.result}</span></td><td>${g.a_first ? "A" : "B"}</td><td>${g.turns ?? "–"}</td><td>${g.decisions ?? "–"}</td><td>${fmt(g.lp_a)}</td><td>${fmt(g.lp_b)}</td><td>${g.cards_a ?? "–"}</td><td>${g.cards_b ?? "–"}</td><td>${g.secs ?? "–"}</td></tr>`).join("") + "</tbody></table>";
+    p.appendChild(s3);
+  } else p.appendChild(el("div", "empty", "no anchor match yet"));
+  p.className += " wide"; grid.appendChild(p);
+}
+
+async function liveCollect() {
+  // served from the run directory: rebuild the same structure from metrics.jsonl
+  const txt = await (await fetch("metrics.jsonl", {cache: "no-store"})).text();
+  const gens = {}; let config = null;
+  txt.split("\n").forEach(l => { if (!l.trim()) return; let e; try { e = JSON.parse(l); } catch (x) { return; } if (e.kind === "config") { config = e; return; } if (e.gen == null) return; (gens[e.gen] = gens[e.gen] || {})[e.kind] = e; });
+  return {run: location.pathname.split("/").filter(Boolean).slice(-1)[0] || "live", config, gens: Object.keys(gens).map(Number).sort((a, b) => a - b).map(g => ({gen: g, ...gens[g]})), deck: {}, latest: {}};
+}
+(async () => {
+  if (window.DASH) { render(window.DASH); return; }
+  try { render(await liveCollect()); setInterval(async () => { document.getElementById("tiles").innerHTML = ""; document.getElementById("grid").innerHTML = ""; render(await liveCollect()); }, 60000); }
+  catch (e) { document.getElementById("status").textContent = "could not load metrics.jsonl: " + e; }
+})();
+</script>

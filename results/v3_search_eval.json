@@ -1,0 +1,13 @@
+{
+  "results": {
+    "goat_control+nnmcts48:models/v3c.pt|goat_control+script": [
+      7,
+      5,
+      0
+    ]
+  },
+  "elo": {
+    "goat_control+nnmcts48:models/v3c.pt": 1529.2256071356394,
+    "goat_control+script": 1470.7743928643606
+  }
+}

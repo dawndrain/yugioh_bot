@@ -1,0 +1,23 @@
+diff --git a/field.cpp b/field.cpp
+index 5a015e8..c7224ea 100644
+--- a/field.cpp
++++ b/field.cpp
+@@ -154,6 +154,9 @@ void field::add_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t se
+ 		} else if (sequence == 1) {		//deck bottom
+ 			player[playerid].list_main.insert(player[playerid].list_main.begin(), pcard);
+ 			reset_sequence(playerid, LOCATION_DECK);
++		} else if (is_flag(DUEL_PSEUDO_SHUFFLE)) {		//shuffled in, no shuffle: deck bottom
++			player[playerid].list_main.insert(player[playerid].list_main.begin(), pcard);
++			reset_sequence(playerid, LOCATION_DECK);
+ 		} else {		//deck top & shuffle
+ 			player[playerid].list_main.push_back(pcard);
+ 			pcard->current.sequence = static_cast<uint32_t>(player[playerid].list_main.size() - 1);
+@@ -283,7 +286,7 @@ bool field::move_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t s
+ 					player[preplayer].list_main.erase(player[preplayer].list_main.begin() + pcard->current.sequence);
+ 					if (sequence == 0) {		//deck top
+ 						player[playerid].list_main.push_back(pcard);
+-					} else if (sequence == 1) {
++					} else if (sequence == 1 || is_flag(DUEL_PSEUDO_SHUFFLE)) {
+ 						player[playerid].list_main.insert(player[playerid].list_main.begin(), pcard);
+ 					} else {
+ 						player[playerid].list_main.push_back(pcard);

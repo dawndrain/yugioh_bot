@@ -1,0 +1,29 @@
+deps/ygopro-core/
+deps/BabelCDB/
+deps/CardScripts/
+deps/LFLists/
+deps/libocgcore.dylib
+deps/**/obj/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+# generated: training data, checkpoints, run dirs, logs, recordings
+data*/
+models/
+runs/
+logs/
+replays/
+*.png
+# built binaries and caches
+deps/duelserver
+deps/luadump
+deps/luac_cache/
+deps/*.bak_*
+viewer/card_cache/
+# DuelingBook captures (third-party game logs)
+dbook/replays/
+dbook/samples/
+dbook/fl_index.json
+dbook/receiver.log
+dbook/.browser*/

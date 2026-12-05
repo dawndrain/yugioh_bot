@@ -1,0 +1,196 @@
+"""Human-readable labels for candidate responses (for the play UI)."""
+import struct
+
+from . import messages as M
+
+POS_NAMES = {1: "Attack", 2: "Face-down Attack", 4: "Defense",
+             8: "Set (face-down defense)"}
+
+# HINT_SELECTMSG string ids the core sends before a selection prompt
+SELECT_HINTS = {500: "to tribute", 501: "to discard", 502: "to destroy",
+                503: "to banish", 504: "to send to the graveyard",
+                505: "to return", 506: "to add to hand",
+                507: "to return to the deck", 508: "to summon",
+                509: "to special summon", 510: "to set",
+                514: "to turn face-up", 515: "to turn face-down",
+                516: "to attack", 518: "as target", 525: "to tribute",
+                528: "to attack", 529: "to equip"}
+LOC_NAMES = {0x1: "deck", 0x2: "hand", 0x4: "monster zone", 0x8: "S/T zone",
+             0x10: "graveyard", 0x20: "banished", 0x40: "extra deck"}
+
+
+def card_label(entry, me, db):
+    """'Creature Swap (opp, set S/T zone)': name plus whose and where."""
+    who = "your" if entry.controller == me else "opp"
+    loc = LOC_NAMES.get(entry.location & 0x7F, "?")
+    if entry.location & 0xC:  # field zones: number them so twins differ
+        loc += f" {entry.sequence + 1}"
+    fd = "set " if entry.position & 0xA and entry.location & 0xC else ""
+    return f"{db.name(entry.code)} ({who}, {fd}{loc})"
+
+
+def _i32(b):
+    return struct.unpack_from("<i", b, 0)[0]
+
+
+def _eff(db, desc):
+    """' — <effect string>' when the core's description id names a
+    per-card string we have, else ''."""
+    s = db.string(desc) if hasattr(db, "string") else None
+    return f" — {s}" if s else ""
+
+
+def describe(request, resp, db):
+    name = lambda c: db.name(c)
+    if isinstance(request, M.SelectIdleCmd):
+        v = _i32(resp)
+        t, s = v & 0xFFFF, v >> 16
+        lists = [request.summonable, request.spsummonable,
+                 request.repositionable, request.msetable,
+                 request.ssetable, request.activatable]
+        verbs = ["Summon", "Special Summon", "Reposition", "Set monster",
+                 "Set spell/trap", "Activate"]
+        if t < 6:
+            e = lists[t][s]
+            eff = _eff(db, e.description) if t == 5 else ""
+            return f"{verbs[t]}: {name(e.code)}{eff}"
+        return {6: "Enter Battle Phase", 7: "End turn",
+                8: "Shuffle hand"}.get(t, "?")
+    if isinstance(request, M.SelectBattleCmd):
+        v = _i32(resp)
+        t, s = v & 0xFFFF, v >> 16
+        if t == 0:
+            e = request.activatable[s]
+            return f"Activate: {name(e.code)}{_eff(db, e.description)}"
+        if t == 1:
+            e = request.attackable[s]
+            direct = " (direct)" if e.extra else ""
+            return f"Attack with {name(e.code)}{direct}"
+        return {2: "Main Phase 2", 3: "End turn"}.get(t, "?")
+    if isinstance(request, M.SelectChain):
+        v = _i32(resp)
+        if v < 0:
+            return "Pass (no chain)"
+        e = request.chains[v]
+        return f"Chain: {name(e.code)}{_eff(db, e.description)}"
+    if isinstance(request, M.SelectYesNo):
+        v = _i32(resp)
+        what = f" ({name(request.card.code)})" if request.card else ""
+        return ("Yes" if v else "No") + what
+    if isinstance(request, (M.SelectCard, M.SelectTribute, M.SelectSum)):
+        if _i32(resp) == -1:
+            return "Cancel"
+        n = struct.unpack_from("<I", resp, 4)[0]
+        idxs = [struct.unpack_from("<I", resp, 8 + 4 * k)[0]
+                for k in range(n)]
+        src = request.cards
+        return "Select: " + ", ".join(
+            card_label(src[i], request.player, db) for i in idxs
+            if i < len(src))
+    if isinstance(request, M.SelectUnselectCard):
+        if len(resp) == 4:
+            return "Done / Cancel"
+        i = struct.unpack_from("<i", resp, 4)[0]
+        allc = request.selectable + request.unselectable
+        if i >= len(allc):
+            return "?"
+        verb = "Select" if i < len(request.selectable) else "Unselect"
+        return f"{verb}: {card_label(allc[i], request.player, db)}"
+    if isinstance(request, M.SelectPosition):
+        return f"{POS_NAMES.get(_i32(resp), '?')} Position"
+    if isinstance(request, M.SelectPlace):
+        if len(resp) >= 3:
+            loc = "monster zone" if resp[1] == 4 else "spell/trap zone"
+            side = "your" if resp[0] == request.player else "opponent's"
+            return f"Place in {side} {loc} {resp[2] + 1}"
+        return "Place"
+    if isinstance(request, M.SelectOption):
+        i = _i32(resp)
+        s = db.string(request.options_desc[i]) if hasattr(db, "string") \
+            and i < len(request.options_desc) else None
+        return f"Option {i + 1}" + (f": {s}" if s else "")
+    if isinstance(request, M.SortCard):
+        return "Keep current order"
+    if isinstance(request, M.RockPaperScissors):
+        return {1: "Scissors", 2: "Rock", 3: "Paper"}.get(_i32(resp), "?")
+    return resp.hex()
+
+
+def prompt_title(request, db, hint=0):
+    """hint: the HINT_SELECTMSG id seen before this prompt (Duel tracks it
+    as last_select_hint); it says what the selection is for."""
+    if isinstance(request, M.SelectIdleCmd):
+        return "Main Phase — choose an action"
+    if isinstance(request, M.SelectBattleCmd):
+        return "Battle Phase — choose an action"
+    if isinstance(request, M.SelectChain):
+        return "Chain window — respond?"
+    if isinstance(request, (M.SelectCard, M.SelectTribute)):
+        lo, hi = request.min, request.max
+        why = SELECT_HINTS.get(hint, "")
+        return f"Select cards ({lo}–{hi}){' ' + why if why else ''}"
+    if isinstance(request, M.SelectUnselectCard):
+        lo, hi = request.min, request.max
+        why = SELECT_HINTS.get(hint, "")
+        return f"Select cards ({lo}–{hi}){' ' + why if why else ''}"
+    if isinstance(request, M.SelectSum):
+        return f"Select cards summing to {request.acc}"
+    if isinstance(request, M.SelectPosition):
+        return f"Choose position for {db.name(request.code)}"
+    if isinstance(request, M.SelectYesNo):
+        s = db.string(request.description) if hasattr(db, "string") else None
+        if s:
+            return s
+        if request.card:
+            return f"Use the effect of {db.name(request.card.code)}?"
+        return "Use effect?"
+    if isinstance(request, M.SelectPlace):
+        return "Choose a zone"
+    if isinstance(request, M.RockPaperScissors):
+        return "Rock, paper, scissors"
+    return type(request).__name__
+
+
+def option_card(request, resp):
+    """The card a candidate response is mainly about (for a thumbnail
+    next to the option), or 0."""
+    try:
+        if isinstance(request, M.SelectIdleCmd):
+            v = _i32(resp)
+            t, s = v & 0xFFFF, v >> 16
+            lists = [request.summonable, request.spsummonable,
+                     request.repositionable, request.msetable,
+                     request.ssetable, request.activatable]
+            return lists[t][s].code if t < 6 else 0
+        if isinstance(request, M.SelectBattleCmd):
+            v = _i32(resp)
+            t, s = v & 0xFFFF, v >> 16
+            if t == 0:
+                return request.activatable[s].code
+            if t == 1:
+                return request.attackable[s].code
+            return 0
+        if isinstance(request, M.SelectChain):
+            v = _i32(resp)
+            return request.chains[v].code if v >= 0 else 0
+        if isinstance(request, M.SelectYesNo):
+            return request.card.code if request.card else 0
+        if isinstance(request, (M.SelectCard, M.SelectTribute, M.SelectSum)):
+            if _i32(resp) == -1:
+                return 0
+            n = struct.unpack_from("<I", resp, 4)[0]
+            if n:
+                i = struct.unpack_from("<I", resp, 8)[0]
+                return request.cards[i].code if i < len(request.cards) else 0
+            return 0
+        if isinstance(request, M.SelectUnselectCard):
+            if len(resp) == 4:
+                return 0
+            i = struct.unpack_from("<i", resp, 4)[0]
+            allc = request.selectable + request.unselectable
+            return allc[i].code if i < len(allc) else 0
+        if isinstance(request, M.SelectPosition):
+            return request.code
+    except Exception:
+        pass
+    return 0

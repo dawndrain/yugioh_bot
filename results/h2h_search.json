@@ -1,0 +1,24 @@
+{
+  "results": {
+    "goat_control+mcts48|goat_control+nnmcts48:models/v0.pt": [
+      4,
+      1,
+      1
+    ],
+    "goat_control+mcts48|goat_control+script": [
+      1,
+      4,
+      1
+    ],
+    "goat_control+nnmcts48:models/v0.pt|goat_control+script": [
+      2,
+      2,
+      2
+    ]
+  },
+  "elo": {
+    "goat_control+mcts48": 1498.6349211291285,
+    "goat_control+nnmcts48:models/v0.pt": 1443.0160790946245,
+    "goat_control+script": 1558.348999776247
+  }
+}

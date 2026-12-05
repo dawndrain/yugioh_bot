@@ -1,0 +1,40 @@
+{
+  "results": {
+    "goat_control+nn:models/v2s.pt|goat_control+nn:models/v2m.pt": [
+      3,
+      9,
+      0
+    ],
+    "goat_control+nn:models/v2s.pt|goat_control+nn:models/v3ch.pt": [
+      4,
+      8,
+      0
+    ],
+    "goat_control+nn:models/v2s.pt|goat_control+script": [
+      2,
+      10,
+      0
+    ],
+    "goat_control+nn:models/v2m.pt|goat_control+nn:models/v3ch.pt": [
+      5,
+      7,
+      0
+    ],
+    "goat_control+nn:models/v2m.pt|goat_control+script": [
+      4,
+      8,
+      0
+    ],
+    "goat_control+nn:models/v3ch.pt|goat_control+script": [
+      6,
+      6,
+      0
+    ]
+  },
+  "elo": {
+    "goat_control+nn:models/v2s.pt": 1355.515533120382,
+    "goat_control+nn:models/v2m.pt": 1499.6094465341691,
+    "goat_control+nn:models/v3ch.pt": 1550.9498408345653,
+    "goat_control+script": 1593.9251795108833
+  }
+}

@@ -161,13 +161,75 @@ class CardDatabase:
                     id=cid, ot=ot, alias=alias, setcode=setcode, type=typ,
                     atk=atk, def_=df, level=level, race=race,
                     attribute=attribute)
-            for cid, name in conn.execute("select id, name from texts"):
+            cols = ", ".join(f"str{i}" for i in range(1, 17))
+            for row in conn.execute(f"select id, name, desc, {cols} from texts"):
+                cid, name, desc = row[0], row[1], row[2]
                 self.names[cid] = name
+                self.texts[cid] = desc or ""
+                for i, s in enumerate(row[3:], start=1):
+                    if s:
+                        self.strings[cid * 16 + (i - 1)] = s
             conn.close()
         self._setcode_arrays = {}  # keep alive for the data reader
 
+    texts = None     # id -> card effect text
+    strings = None   # code*16+n -> per-card effect string (option/desc ids)
+
+    def __new__(cls, *a, **k):
+        self = super().__new__(cls)
+        self.texts, self.strings = {}, {}
+        return self
+
     def name(self, code):
         return self.names.get(code, f"#{code}")
+
+    def text(self, code):
+        """Card effect text (empty for unknown cards)."""
+        return self.texts.get(code, "")
+
+    def string(self, desc):
+        """Effect description string for a core description id (code*16+n
+        refers to strN of that card); None for global strings we lack."""
+        return self.strings.get(desc)
+
+    _ATTR = {1: "EARTH", 2: "WATER", 4: "FIRE", 8: "WIND", 0x10: "LIGHT",
+             0x20: "DARK", 0x40: "DIVINE"}
+    _RACE = {1: "Warrior", 2: "Spellcaster", 4: "Fairy", 8: "Fiend",
+             0x10: "Zombie", 0x20: "Machine", 0x40: "Aqua", 0x80: "Pyro",
+             0x100: "Rock", 0x200: "Winged Beast", 0x400: "Plant",
+             0x800: "Insect", 0x1000: "Thunder", 0x2000: "Dragon",
+             0x4000: "Beast", 0x8000: "Beast-Warrior", 0x10000: "Dinosaur",
+             0x20000: "Fish", 0x40000: "Sea Serpent", 0x80000: "Reptile",
+             0x100000: "Psychic", 0x200000: "Divine-Beast"}
+
+    def summary(self, code):
+        """One-line card header: type line plus stats for monsters."""
+        row = self.cards.get(code)
+        if row is None:
+            return self.name(code)
+        t = row["type"]
+        if t & 0x1:
+            kinds = [k for bit, k in ((0x10, "Normal"), (0x20, "Effect"),
+                                      (0x40, "Fusion"), (0x80, "Ritual"),
+                                      (0x200000, "Flip"), (0x4000, "Token"))
+                     if t & bit]
+            line = (f"{' '.join(kinds)} Monster, "
+                    f"{self._ATTR.get(row['attribute'], '?')} "
+                    f"{self._RACE.get(row['race'], '?')}, Level "
+                    f"{row['level'] & 0xFF}, ATK {row['atk']}/DEF {row['def_']}")
+        elif t & 0x2:
+            sub = [k for bit, k in ((0x10000, "Quick-Play"),
+                                    (0x20000, "Continuous"), (0x40000, "Equip"),
+                                    (0x80000, "Field"), (0x80, "Ritual"))
+                   if t & bit]
+            line = f"{' '.join(sub) + ' ' if sub else 'Normal '}Spell"
+        elif t & 0x4:
+            sub = [k for bit, k in ((0x20000, "Continuous"),
+                                    (0x100000, "Counter")) if t & bit]
+            line = f"{' '.join(sub) + ' ' if sub else 'Normal '}Trap"
+        else:
+            line = "?"
+        return f"{self.name(code)} — {line}"
 
     def fill(self, code, data):
         """Populate an OCG_CardData struct for the engine's card reader."""

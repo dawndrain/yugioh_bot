@@ -1,0 +1,107 @@
+{
+ "elo": {
+  "greedy": 1334.604653873813,
+  "mcts48": 1575.1429035512172,
+  "nnmcts48-v0": 1472.5451734295887,
+  "random": 1260.5807960255554,
+  "script": 1545.0746589650184,
+  "script-mcts48": 1574.111424015052,
+  "v0 honest": 1349.2847318786808,
+  "v0 net": 1328.188532096701,
+  "v1c clone": 1603.5437692550984,
+  "v1c honest": 1574.1131788532966,
+  "v1c search": 1882.8101780559775
+ },
+ "pairs": {
+  "greedy|random": [
+   15,
+   15,
+   10
+  ],
+  "random|script": [
+   4,
+   56,
+   0
+  ],
+  "random|v0 net": [
+   13,
+   26,
+   13
+  ],
+  "random|v0 honest": [
+   14,
+   16,
+   10
+  ],
+  "greedy|script": [
+   7,
+   31,
+   12
+  ],
+  "greedy|v0 net": [
+   18,
+   12,
+   18
+  ],
+  "greedy|v0 honest": [
+   11,
+   14,
+   15
+  ],
+  "script|v0 net": [
+   20,
+   9,
+   11
+  ],
+  "script|v0 honest": [
+   28,
+   5,
+   7
+  ],
+  "v0 honest|v0 net": [
+   19,
+   10,
+   11
+  ],
+  "mcts48|nnmcts48-v0": [
+   4,
+   1,
+   1
+  ],
+  "mcts48|script": [
+   1,
+   4,
+   1
+  ],
+  "nnmcts48-v0|script": [
+   2,
+   2,
+   2
+  ],
+  "script|script-mcts48": [
+   5,
+   6,
+   1
+  ],
+  "script|v1c clone": [
+   5,
+   7,
+   0
+  ],
+  "script|v1c honest": [
+   5,
+   6,
+   1
+  ],
+  "script|v1c search": [
+   1,
+   10,
+   1
+  ],
+  "mcts48|random": [
+   8,
+   0,
+   0
+  ]
+ }
+}

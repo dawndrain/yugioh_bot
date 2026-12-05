@@ -1,0 +1,40 @@
+{
+  "results": {
+    "goat_control+script|chaos_turbo+script": [
+      43,
+      7,
+      0
+    ],
+    "goat_control+script|warrior+script": [
+      38,
+      12,
+      0
+    ],
+    "goat_control+script|panda_burn+script": [
+      40,
+      10,
+      0
+    ],
+    "chaos_turbo+script|warrior+script": [
+      25,
+      25,
+      0
+    ],
+    "chaos_turbo+script|panda_burn+script": [
+      21,
+      29,
+      0
+    ],
+    "warrior+script|panda_burn+script": [
+      43,
+      7,
+      0
+    ]
+  },
+  "elo": {
+    "goat_control+script": 1689.7982339767777,
+    "chaos_turbo+script": 1403.421093078883,
+    "warrior+script": 1543.9630384762968,
+    "panda_burn+script": 1362.8176344680426
+  }
+}

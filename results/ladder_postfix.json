@@ -1,0 +1,61 @@
+{
+  "results": {
+    "goat_control+random|goat_control+greedy": [
+      5,
+      3,
+      0
+    ],
+    "goat_control+random|goat_control+mcts48": [
+      0,
+      8,
+      0
+    ],
+    "goat_control+random|goat_control+nn:models/v3ch.pt": [
+      2,
+      6,
+      0
+    ],
+    "goat_control+random|goat_control+script": [
+      1,
+      7,
+      0
+    ],
+    "goat_control+greedy|goat_control+mcts48": [
+      0,
+      7,
+      1
+    ],
+    "goat_control+greedy|goat_control+nn:models/v3ch.pt": [
+      2,
+      6,
+      0
+    ],
+    "goat_control+greedy|goat_control+script": [
+      2,
+      6,
+      0
+    ],
+    "goat_control+mcts48|goat_control+nn:models/v3ch.pt": [
+      3,
+      5,
+      0
+    ],
+    "goat_control+mcts48|goat_control+script": [
+      1,
+      7,
+      0
+    ],
+    "goat_control+nn:models/v3ch.pt|goat_control+script": [
+      3,
+      5,
+      0
+    ]
+  },
+  "elo": {
+    "goat_control+random": 1326.761365284464,
+    "goat_control+greedy": 1317.6870970084053,
+    "goat_control+mcts48": 1567.1726336113493,
+    "goat_control+nn:models/v3ch.pt": 1588.0639248724178,
+    "goat_control+script": 1700.3149792233635
+  }
+}

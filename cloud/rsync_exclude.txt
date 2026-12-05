@@ -1,0 +1,22 @@
+# order matters: the first matching rule wins, so exceptions come first
++ /data_clone3/
++ /data_clone3/**
++ /data_search_gs48/
++ /data_search_gs48/**
+.venv/
+__pycache__/
+*.pyc
+data/
+data_*/
+logs/
+runs/
+replays/
+dbook/
+nets_backup/
+deps/libocgcore.dylib
+deps/duelserver
+deps/luadump
+deps/luac_cache/
+deps/ygopro-core/obj/
+*.png
+.DS_Store
