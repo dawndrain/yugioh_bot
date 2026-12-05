@@ -214,7 +214,8 @@ def main():
                 continue
             rates = {}
             for r in runs:
-                if r["id"] == c["id"] and (r["calls"] or r["cost"]):
+                if r["id"] == c["id"] and (r["calls"] or r["cost"]) \
+                        and not r.get("rulings"):
                     w = rates.setdefault(r["spec"], [0, 0])
                     w[0] += bool(r["failed"])
                     w[1] += 1

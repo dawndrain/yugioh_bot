@@ -81,6 +81,7 @@ def run_case(job):
         duel.close()
     bad = [c for c in chosen if re.search(case["bad"], c)]
     return dict(id=case["id"], spec=spec, rep=rep, failed=bool(bad),
+                rulings=bool(job.get("rulings")),
                 chosen=chosen, why=why[:1] if case["until"] == "decision" else why[:3],
                 calls=u["calls"], output=u["output"], thinking=u.get("thinking", 0),
                 cost=round(u.get("cost_usd", 0), 3), errors=u["errors"])

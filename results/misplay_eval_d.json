@@ -14,7 +14,8 @@
   "output": 763,
   "thinking": 582,
   "cost": 0.149,
-  "errors": 0
+  "errors": 0,
+  "rulings": true
  },
  {
   "id": "inf_book_on_stolen_catastor",
@@ -31,7 +32,8 @@
   "output": 821,
   "thinking": 648,
   "cost": 0.152,
-  "errors": 0
+  "errors": 0,
+  "rulings": true
  },
  {
   "id": "inf_book_on_stolen_catastor",
@@ -48,6 +50,7 @@
   "output": 779,
   "thinking": 585,
   "cost": 0.15,
-  "errors": 0
+  "errors": 0,
+  "rulings": true
  }
 ]
