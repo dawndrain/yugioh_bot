@@ -354,6 +354,8 @@ class ClaudeAgent:
                  deck_name="your deck", opp_deck_name="an unknown deck",
                  style="v3", memory="note", strict=False, deck_notes=None):
         self.deck_notes = deck_notes
+        from .pool import rulings as _rulings
+        self.rulings = _rulings()
         # strict: when a call still fails after the quick retries, wait and
         # keep trying (rate limits), then raise rather than play a random
         # move; a tournament game with a random move in it is worse than
@@ -644,6 +646,9 @@ class ClaudeAgent:
             out += "\n" + RULES
         if self.style == "v2":
             out += "\n" + HABITS
+        if self.style not in ("v1", "v2") and self.rulings:
+            out += ("\nRulings that have caught players out at this table:\n"
+                    + self.rulings + "\n")
         if self.memory == "chat":
             out += CHAT_NOTE
         out += f"\nYour main deck ({len(main)} cards), with printed card text:\n" \

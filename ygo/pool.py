@@ -165,3 +165,15 @@ def deck_notes(name):
         with open(path) as f:
             return f.read().strip()
     return None
+
+
+def rulings():
+    """Rulings that surprised a pilot in a recorded game (decks/notes/
+    _rulings.txt), shown to every pilot. One entry per interaction the
+    engine resolved differently from what the model said it expected."""
+    from .ocgcore import REPO
+    path = os.path.join(REPO, "decks", "notes", "_rulings.txt")
+    if os.path.exists(path):
+        with open(path) as f:
+            return f.read().strip()
+    return None

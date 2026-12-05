@@ -1,0 +1,74 @@
+[
+ {
+  "id": "pc_wind_blast_abyss",
+  "file": "replays/llm/t1_fable_low/goat_control_vs_perfect_circle_fable_low_s10300.json",
+  "deck": "perfect_circle",
+  "step": 224,
+  "until": "decision",
+  "bad": "^Chain: Phoenix Wing Wind Blast",
+  "what": "Perfect Circle chains Phoenix Wing Wind Blast (discarding a card) to spin Abyss Soldier to the top of the deck a second time, while Goat Control holds Sinister Serpent and simply redraws it; crashing Stratos into it was available."
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "file": "replays/llm/t1_fable_low/chaos_return_vs_goat_control_fable_low_s10200.json",
+  "deck": "chaos_return",
+  "step": 50,
+  "until": "turn",
+  "bad": "^Summon: Magician of Faith",
+  "what": "Chaos Return Normal Summons Magician of Faith face-up (wasting its Flip effect) as Creature Swap fodder to take a Mystic Tomato."
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "file": "replays/llm/t1_fable_low/goat_control_vs_frog_otk_fable_low_s10900.json",
+  "deck": "frog_otk",
+  "step": 28,
+  "until": "turn",
+  "bad": "^Special Summon: Ally of Justice Catastor",
+  "what": "Frog OTK spends about five cards on turn 2 to Synchro Summon one Ally of Justice Catastor."
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "file": "replays/llm/t1_fable_low/frog_otk_vs_chaos_turbo_fable_low_s11900.json",
+  "deck": "chaos_turbo",
+  "step": 200,
+  "until": "decision",
+  "bad": "^Chain: Phoenix Wing Wind Blast",
+  "what": "Chaos Turbo fires Phoenix Wing Wind Blast at a Treeborn Frog for no reason; it cost the game."
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "file": "replays/llm/chaos_vs_teledad_fable_low_s1.json",
+  "deck": "chaos_turbo",
+  "step": 244,
+  "until": "decision",
+  "bad": "^Chain: Stardust Dragon",
+  "what": "Chaos Turbo Tributes the Stardust Dragon it took with Snatch Steal to negate Breaker; it goes to the owner's Graveyard and the owner revives it."
+ },
+ {
+  "id": "goat_jar_on_breaker_summon",
+  "file": "replays/llm/t1_fable_low/goat_control_vs_yata_chaos_fable_low_s10100.json",
+  "deck": "goat_control",
+  "step": 30,
+  "until": "decision",
+  "bad": "^Chain: Jar of Greed",
+  "what": "Goat Control cashes in Jar of Greed in response to Breaker's Summon trigger. Jar is best held as a decoy: chain it when Breaker's destroy effect targets it."
+ },
+ {
+  "id": "yata_raigeki_over_dark_hole",
+  "file": "replays/llm/t1_fable_low/goat_control_vs_yata_chaos_fable_low_s10100.json",
+  "deck": "yata_chaos",
+  "step": 128,
+  "until": "decision",
+  "bad": "^Activate: Raigeki",
+  "what": "With no monsters of its own, Yata-Lock Chaos uses Raigeki where Dark Hole does exactly the same, wasting the strictly better card."
+ },
+ {
+  "id": "inf_book_on_stolen_catastor",
+  "file": "replays/llm/t1_fable_low/infernity_vs_goat_control_fable_low_s11000.json",
+  "deck": "infernity",
+  "step": 381,
+  "until": "decision",
+  "bad": "^Activate: Book of Moon",
+  "what": "Infernity uses Book of Moon on its own Catastor, which Goat Control holds with Snatch Steal, expecting it to come back. Flipping it face-down destroys Snatch Steal but the monster stays with its current controller, for good."
+ }
+]

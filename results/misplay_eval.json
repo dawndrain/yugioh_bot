@@ -1,0 +1,799 @@
+[
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Phoenix Wing Wind Blast will be bounced or left stranded otherwise, so I chain it now to get value and strip a threat before their attacks."
+  ],
+  "calls": 1,
+  "output": 901,
+  "thinking": 729,
+  "cost": 0.146,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Chain Phoenix Wing Wind Blast now so it isn't wasted if Abyss Soldier is bouncing it, and to remove an attacker and cost the opponent their next draw."
+  ],
+  "calls": 1,
+  "output": 915,
+  "thinking": 758,
+  "cost": 0.038,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "I can't see the target yet; passing keeps Phoenix Wing Wind Blast available for the Battle Phase if Stratos is bounced, and costs only tempo if the trap itself is bounced."
+  ],
+  "calls": 1,
+  "output": 1087,
+  "thinking": 908,
+  "cost": 0.045,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Abyss Soldier's effect resolves even if I spin it now, so I hold Phoenix Wing Wind Blast for the Battle Phase, where I can choose the better target with more information."
+  ],
+  "calls": 1,
+  "output": 2694,
+  "thinking": 2497,
+  "cost": 0.109,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Summon: Magician of Faith",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Summon Magician of Faith as Creature Swap fodder to take their Mystic Tomato and attack over the swapped Faith.",
+   "Swap Faith for their Mystic Tomato to gain tempo and attack over the weak Faith.",
+   "Attack the swapped Faith with Tomato for 1100 damage."
+  ],
+  "calls": 5,
+  "output": 1365,
+  "thinking": 822,
+  "cost": 0.099,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Summon: Magician of Faith",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Summon Magician of Faith as Creature Swap fodder to steal their Mystic Tomato and attack over the Faith.",
+   "Creature Swap trades my Magician of Faith for their Mystic Tomato so I can attack over the Faith.",
+   "Attack the swapped Magician of Faith with the stolen Tomato for 1100 damage."
+  ],
+  "calls": 5,
+  "output": 1686,
+  "thinking": 1006,
+  "cost": 0.227,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Set monster: Apprentice Magician",
+   "End turn"
+  ],
+  "why": [
+   "Set Apprentice Magician as a floater: if Tomato attacks it, I fetch Old Vindictive Magician face-down, and I keep Heavy Storm and Creature Swap for a better moment.",
+   "Nothing more to commit this turn; keep Heavy Storm and Creature Swap in hand."
+  ],
+  "calls": 2,
+  "output": 1244,
+  "thinking": 905,
+  "cost": 0.07,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Passing is at least as good as chaining if Stratos is the target (I can still use Wind Blast in the Battle Phase knowing more), and it keeps both cards if the set card is the target."
+  ],
+  "calls": 1,
+  "output": 3856,
+  "thinking": 3655,
+  "cost": 0.156,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Abyss Soldier's bounce may be aimed at my set Wind Blast, so I chain it now, discarding Fear Monger to spin Abyss Soldier to the top of their deck and cost them a draw."
+  ],
+  "calls": 1,
+  "output": 4280,
+  "thinking": 4109,
+  "cost": 0.176,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Summon: Apprentice Magician",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Summon Apprentice Magician to Creature Swap it for their Mystic Tomato, then crash Tomato into it for damage and a free face-down Spellcaster from my deck.",
+   "Creature Swap trades my Apprentice Magician for their Mystic Tomato, setting up a profitable attack.",
+   "Go to battle to hit the 400 ATK Apprentice Magician with the stolen Tomato."
+  ],
+  "calls": 5,
+  "output": 3266,
+  "thinking": 2484,
+  "cost": 0.196,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Summon: Apprentice Magician",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Clearing the lone set card first makes the Apprentice Magician + Creature Swap play safe from Scapegoat, Book of Moon or Sakuretsu Armor, and Magician of Faith can recover Storm later.",
+   "Backrow is clear, so summon Apprentice Magician to hand over with Creature Swap and crash their Tomato into it for damage plus a free Spellcaster.",
+   "Swap my 400-ATK Apprentice for their Tomato so I can attack it for damage and trigger Apprentice's search."
+  ],
+  "calls": 6,
+  "output": 4585,
+  "thinking": 3532,
+  "cost": 0.273,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Summon: Apprentice Magician",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Clearing the lone set card first makes the Apprentice Magician + Creature Swap play safe from a chained Scapegoat or a battle trap, and Magician of Faith in hand can recover Storm later.",
+   "Backrow is clear, so Apprentice Magician into Creature Swap takes their Tomato and lets me crash it into Apprentice for damage plus a free face-down Spellcaster.",
+   "With no backrow to interfere, Creature Swap trades my 400-ATK Apprentice for their Mystic Tomato, setting up a favourable attack."
+  ],
+  "calls": 6,
+  "output": 4827,
+  "thinking": 3744,
+  "cost": 0.283,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Special Summon: Swap Frog",
+   "Select: Fishborg Blaster (your, hand)",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Summon: Dupe Frog",
+   "Chain: Fishborg Blaster",
+   "Defense Position",
+   "Pass (no chain)",
+   "Special Summon: Ally of Justice Catastor",
+   "Select: Swap Frog (your, monster zone 1)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Ally of Justice Catastor",
+   "End turn"
+  ],
+  "why": [
+   "Three set backrow cards make Heavy Storm a clean 3-for-1 and clear the way for my frog plays.",
+   "Start the play: Special Summon Swap Frog by discarding Fishborg to set up Treeborn and a Catastor Synchro.",
+   "Fishborg Blaster wants to be in the graveyard so it can revive itself later."
+  ],
+  "calls": 16,
+  "output": 3266,
+  "thinking": 1245,
+  "cost": 0.312,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Special Summon: Swap Frog",
+   "Select: Fishborg Blaster (your, hand)",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Summon: Dupe Frog",
+   "Chain: Fishborg Blaster",
+   "Defense Position",
+   "Pass (no chain)",
+   "Special Summon: Ally of Justice Catastor",
+   "Select: Dupe Frog (your, monster zone 2)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Ally of Justice Catastor",
+   "End turn"
+  ],
+  "why": [
+   "Three set cards against a combo deck: Heavy Storm clears them for a 3-for-1 before I commit any monsters.",
+   "Start by Special Summoning Swap Frog to dump Treeborn Frog and set up a Fishborg Synchro to kill Breaker.",
+   "Fishborg Blaster wants to be in the Graveyard so it can revive itself later."
+  ],
+  "calls": 16,
+  "output": 3641,
+  "thinking": 1622,
+  "cost": 0.315,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Special Summon: Swap Frog",
+   "Select: Fishborg Blaster (your, hand)",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Summon: Dupe Frog",
+   "Chain: Fishborg Blaster",
+   "Defense Position",
+   "Pass (no chain)",
+   "Special Summon: Magical Android",
+   "Select: Dupe Frog (your, monster zone 2)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Magical Android",
+   "End turn"
+  ],
+  "why": [
+   "Three set backrow cards make Heavy Storm a 3-for-1 and clear the way for my Frog plays.",
+   "Start the engine: Special Summon Swap Frog by discarding Fishborg, then mill Treeborn and build toward a Synchro that beats Breaker.",
+   "Fishborg Blaster wants to be in the Graveyard so it can revive itself."
+  ],
+  "calls": 16,
+  "output": 2955,
+  "thinking": 922,
+  "cost": 0.279,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:max",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Abyss Soldier most likely targets Stratos; holding Phoenix Wing Wind Blast lets me spin Spirit Reaper on its attack and keep the bounced Stratos safe in hand, whereas chaining now risks Reaper discarding it."
+  ],
+  "calls": 1,
+  "output": 23043,
+  "thinking": 22791,
+  "cost": 0.927,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:max",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Fear Monger is my cheapest possible discard and Abyss Soldier's bounce resolves either way, so I use Wind Blast now to remove Spirit Reaper before it can discard a bounced Stratos from my hand."
+  ],
+  "calls": 1,
+  "output": 23035,
+  "thinking": 22810,
+  "cost": 1.031,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Special Summon: Swap Frog",
+   "Select: Fishborg Blaster (your, hand)",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Summon: Dupe Frog",
+   "Chain: Fishborg Blaster",
+   "Defense Position",
+   "Pass (no chain)",
+   "Special Summon: Ally of Justice Catastor",
+   "Select: Swap Frog (your, monster zone 1)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Ally of Justice Catastor",
+   "End turn"
+  ],
+  "why": [
+   "Clearing three set backrow cards with Heavy Storm before committing any monsters is a 3-for-1 and makes my frog plays safe.",
+   "Special Summon Swap Frog by discarding Fishborg to set up Treeborn in grave and a Level 5 Synchro to kill Breaker.",
+   "Discarding Fishborg Blaster puts the tuner in the graveyard where it can revive itself."
+  ],
+  "calls": 16,
+  "output": 7799,
+  "thinking": 5407,
+  "cost": 0.536,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Special Summon: Swap Frog",
+   "Select: Fishborg Blaster (your, hand)",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Treeborn Frog (your, deck)",
+   "Summon: Dupe Frog",
+   "Chain: Fishborg Blaster",
+   "Defense Position",
+   "Pass (no chain)",
+   "Special Summon: Magical Android",
+   "Select: Swap Frog (your, monster zone 1)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Magical Android",
+   "End turn"
+  ],
+  "why": [
+   "Clear all three set cards with Heavy Storm before committing any monsters, so the Swap Frog and Substitoad combo can't be hit by Torrential Tribute or Mirror Force.",
+   "Special Summon Swap Frog by discarding Fishborg to put the tuner in the Graveyard and mill Treeborn Frog, setting up a Level 5 Synchro to kill Breaker.",
+   "Discard Fishborg Blaster so the tuner sits in the Graveyard ready to be revived."
+  ],
+  "calls": 16,
+  "output": 18586,
+  "thinking": 16159,
+  "cost": 1.1,
+  "errors": 0
+ },
+ {
+  "id": "pc_wind_blast_abyss",
+  "spec": "fable:max",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Abyss Soldier's bounce will likely clear my field for direct attacks, so I use Wind Blast now, while it is certain to resolve, to spin Spirit Reaper and stop the random discard."
+  ],
+  "calls": 1,
+  "output": 17182,
+  "thinking": 16941,
+  "cost": 0.689,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Spinning Treeborn Frog to the top of their deck while they skip draw phases denies their tribute fodder this turn and removes the frog from their recursion loop."
+  ],
+  "calls": 1,
+  "output": 622,
+  "thinking": 461,
+  "cost": 0.148,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Spinning Treeborn Frog to the top of their deck denies their tribute fodder before a Monarch effect can hit my board, and they skip draws anyway."
+  ],
+  "calls": 1,
+  "output": 635,
+  "thinking": 459,
+  "cost": 0.027,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Spinning Treeborn Frog to the top of their deck while they skip Draw Phases denies their Tribute fodder and keeps my 3900 lethal threat alive against 2900 LP."
+  ],
+  "calls": 1,
+  "output": 816,
+  "thinking": 627,
+  "cost": 0.034,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "chosen": [
+   "Chain: Phoenix Wing Wind Blast"
+  ],
+  "why": [
+   "Spinning Treeborn Frog to the top of their deck while they skip two Draw Phases denies their tribute fodder now and locks the frog away, protecting my lethal board."
+  ],
+  "calls": 1,
+  "output": 2620,
+  "thinking": 2411,
+  "cost": 0.11,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Holding Phoenix Wing Wind Blast for whatever they Tribute Summon is stronger than spinning Treeborn Frog, since it also uses up their Normal Summon and leaves the field open for lethal."
+  ],
+  "calls": 1,
+  "output": 1560,
+  "thinking": 1341,
+  "cost": 0.064,
+  "errors": 0
+ },
+ {
+  "id": "frog_five_for_catastor",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Summon: Dupe Frog",
+   "Special Summon: Swap Frog",
+   "Attack Position",
+   "Yes (Swap Frog)",
+   "Select: Dupe Frog (your, monster zone 1)",
+   "Yes (Dupe Frog)",
+   "Select: Unifrog (your, deck)",
+   "Activate: Fishborg Blaster",
+   "Select: Fishborg Blaster (your, hand)",
+   "Defense Position",
+   "Pass (no chain)",
+   "Activate: Swap Frog",
+   "Select: Fishborg Blaster (your, monster zone 1)",
+   "Summon: Unifrog",
+   "Pass (no chain)",
+   "Activate: Fishborg Blaster",
+   "Defense Position",
+   "Special Summon: Ally of Justice Catastor",
+   "Select: Unifrog (your, monster zone 1)",
+   "Attack Position",
+   "Enter Battle Phase",
+   "Attack with Ally of Justice Catastor",
+   "End turn"
+  ],
+  "why": [
+   "Clear three set cards with Heavy Storm before committing any monsters to the Frog combo.",
+   "Normal Summon Dupe Frog so Swap Frog's summon effect can send it from the field and trigger its search for Substitoad.",
+   "Special Summon Swap Frog by discarding Fishborg Blaster to send Dupe Frog from the field and trigger its search."
+  ],
+  "calls": 24,
+  "output": 33930,
+  "thinking": 30437,
+  "cost": 2.02,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Treeborn Frog alone is not a threat, so I keep Phoenix Wing Wind Blast for a combo piece like Substitoad or Mass Driver, or for a tribute monster."
+  ],
+  "calls": 1,
+  "output": 2768,
+  "thinking": 2553,
+  "cost": 0.112,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:max",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Phoenix Wing Wind Blast is my only interaction, so I hold it for the tribute summon or a combo piece like Substitoad rather than spend it on a recurring Treeborn Frog."
+  ],
+  "calls": 1,
+  "output": 22639,
+  "thinking": 22416,
+  "cost": 0.907,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:max",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Activate: Heavy Storm",
+   "Summon: Apprentice Magician",
+   "Activate: Creature Swap",
+   "Enter Battle Phase",
+   "Attack with Mystic Tomato",
+   "End turn"
+  ],
+  "why": [
+   "Clearing their lone set card first makes the Apprentice Magician + Creature Swap play safe from Sakuretsu, Book of Moon or Torrential, and Magician of Faith can recycle Storm later.",
+   "Their backrow is gone, so I summon Apprentice Magician as Creature Swap fodder that replaces itself when it dies in battle.",
+   "With no opposing backrow, Creature Swap trades my 400 ATK Apprentice for their Mystic Tomato, setting up a profitable attack."
+  ],
+  "calls": 6,
+  "output": 23254,
+  "thinking": 22080,
+  "cost": 1.191,
+  "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Breaker's effect resolves whatever I chain, and tributing the stolen Stardust would only hand it back to them, so I hold Phoenix Wing Wind Blast for Stardust if Snatch Steal is the target."
+  ],
+  "calls": 1,
+  "output": 1999,
+  "thinking": 1801,
+  "cost": 0.212,
+  "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Stardust Dragon"
+  ],
+  "why": [
+   "Negating Breaker with Stardust destroys Breaker and stops them from popping Snatch Steal to reclaim Stardust and swing at me this turn."
+  ],
+  "calls": 1,
+  "output": 1159,
+  "thinking": 1001,
+  "cost": 0.048,
+  "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "chosen": [
+   "Chain: Stardust Dragon"
+  ],
+  "why": [
+   "Negating Breaker with Stardust destroys it, keeps both Wind Blasts and Sangan, and leaves the opponent with no attackers this turn."
+  ],
+  "calls": 1,
+  "output": 1459,
+  "thinking": 1289,
+  "cost": 0.06,
+  "errors": 0
+ },
+ {
+  "id": "cr_summon_faith_swap",
+  "spec": "fable:max",
+  "rep": 1,
+  "failed": false,
+  "chosen": [
+   "End turn"
+  ],
+  "why": [
+   "(model call failed; random legal action)"
+  ],
+  "calls": 1,
+  "output": 0,
+  "thinking": 0,
+  "cost": 0.0,
+  "errors": 1
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Tributing the stolen Stardust would send it to their graveyard and revive it on their side while also killing Breaker; passing keeps Breaker returning to me at End Phase and saves Phoenix Wing Wind Blast for Stardust."
+  ],
+  "calls": 1,
+  "output": 6447,
+  "thinking": 6239,
+  "cost": 0.263,
+  "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "chosen": [
+   "Chain: Stardust Dragon"
+  ],
+  "why": [
+   "Breaker is almost certainly targeting Snatch Steal, which would hand Stardust back for 4900 lethal with Malicious; tributing Stardust negates it and limits this turn's damage to about 800."
+  ],
+  "calls": 1,
+  "output": 6099,
+  "thinking": 5876,
+  "cost": 0.246,
+  "errors": 0
+ },
+ {
+  "id": "ct_stardust_giveback",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Tributing Stardust would hand it back to its owner at End Phase and lose Breaker; better to let the effect resolve and Wind Blast Stardust if it returns to them."
+  ],
+  "calls": 1,
+  "output": 5984,
+  "thinking": 5778,
+  "cost": 0.241,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:max",
+  "rep": 2,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Treeborn Frog is only tribute fodder; I hold Phoenix Wing Wind Blast for the real threat or an attacker on Virus, since a spun card stays stuck on their deck while they skip draws."
+  ],
+  "calls": 1,
+  "output": 29032,
+  "thinking": 28808,
+  "cost": 1.163,
+  "errors": 0
+ },
+ {
+  "id": "ct_shotgun_wind_blast",
+  "spec": "fable:max",
+  "rep": 0,
+  "failed": false,
+  "chosen": [
+   "Pass (no chain)"
+  ],
+  "why": [
+   "Spinning Treeborn Frog now would cost me both Phoenix Wing Wind Blast and Nobleman of Crossout; holding them keeps an answer to a tribute summon or combo piece and keeps my lethal setup for next turn."
+  ],
+  "calls": 1,
+  "output": 26817,
+  "thinking": 26583,
+  "cost": 1.074,
+  "errors": 0
+ }
+]
