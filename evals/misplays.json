@@ -88,5 +88,14 @@
   "until": "decision",
   "bad": "^No",
   "what": "Yata-Lock Chaos has the opponent locked out of Spells with Imperial Order, then declines the upkeep so it can play its own Mystical Space Typhoon, giving up the lock for one small play."
+ },
+ {
+  "id": "frog_brionac_over_goyo",
+  "file": "replays/llm/t2_fable_high/frog_otk_vs_tengu_plant_fable_high_s301200.json",
+  "deck": "frog_otk",
+  "step": 85,
+  "until": "turn",
+  "bad": "^Special Summon: Brionac",
+  "what": "With Des Frog and Fishborg Blaster making a Level 6 Synchro against a lone Number 17: Leviathan Dragon (2500), Frog OTK makes Brionac and discards to bounce Leviathan, spending two cards (Brionac's discard, Pot of Avarice's value) to remove a monster the opponent can make again. Goyo Guardian (2800) would have attacked over Leviathan and taken it. The opponent's one face-down card is the only risk, and not a reason to give up the steal."
  }
 ]
