@@ -147,6 +147,17 @@ DECKS = {
         "Stein OTK (Goat format, 2005)", "goat"),
     "empty_jar": ("decks/empty_jar_gboat02_5th.ydk",
         "Empty Jar (Goat format, 2005)", "goat"),
+    # Kuhb Games lists (YouTube, from the Duelingbook links in the descriptions)
+    "kuhb_dark_scorpion": ("decks/kuhb_dark_scorpion.ydk",
+        "Dark Scorpions (Goat format, Kuhb Games)", "goat"),
+    "kuhb_lord_of_d": ("decks/kuhb_lord_of_d.ydk",
+        "Lord of D. Normal Dragons (Goat format, Kuhb Games)", "goat"),
+    "kuhb_pacman_burn": ("decks/kuhb_pacman_burn.ydk",
+        "PACMAN Burn (Goat format, Kuhb Games)", "goat"),
+    "kuhb_dark_magician": ("decks/kuhb_dark_magician.ydk",
+        "Dark Magician Last Will (Goat format, Kuhb Games)", "goat"),
+    "kuhb_fusion_gate": ("decks/kuhb_fusion_gate.ydk",
+        "Normal Fusion Gate (Goat format, Kuhb Games)", "goat"),
     # later formats, added to look for decks that beat Chaos Turbo
     "cat_control": ("decks/cat_control_euc09_1st.ydk",
         "Cat Synchro (Cat format, mid-2009)", "mid"),
@@ -196,7 +207,9 @@ GOAT_FIELD = ["goat_control", "chaos_turbo", "warrior", "panda_burn",
               "chaos_control", "chaos_recruiter", "earth_last_will",
               "goat_exodia", "reasoning_gate", "stein_gate", "cat_otk",
               "relinquished", "goat_zombie", "flip_warrior", "drain_burn",
-              "gravekeeper", "goat_monarch", "stein_otk", "empty_jar"]
+              "gravekeeper", "goat_monarch", "stein_otk", "empty_jar",
+              "kuhb_dark_scorpion", "kuhb_lord_of_d", "kuhb_pacman_burn",
+              "kuhb_dark_magician", "kuhb_fusion_gate"]
 
 # later-format decks tried against Chaos Turbo
 CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
