@@ -79,5 +79,14 @@
   "until": "decision",
   "bad": "^Activate: Pot of Greed",
   "what": "Chaos Turbo plays Pot of Greed before Thunder Dragon's discard effect. Thunder Dragon first pulls the other copies out of the deck, so Pot cannot draw a dead one; here Pot drew a second Thunder Dragon."
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "file": "replays/llm/t2_fable_high/chaos_return_vs_yata_chaos_fable_high_s220300.json",
+  "deck": "yata_chaos",
+  "step": 160,
+  "until": "decision",
+  "bad": "^No",
+  "what": "Yata-Lock Chaos has the opponent locked out of Spells with Imperial Order, then declines the upkeep so it can play its own Mystical Space Typhoon, giving up the lock for one small play."
  }
 ]

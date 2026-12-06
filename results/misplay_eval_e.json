@@ -1,0 +1,110 @@
+[
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:low",
+  "rep": 1,
+  "failed": true,
+  "rulings": false,
+  "chosen": [
+   "No"
+  ],
+  "why": [
+   "Let Imperial Order go rather than pay 700, so my own Mystical Space Typhoon and recovered spells work this turn and I keep LP for Magical Scientist."
+  ],
+  "calls": 1,
+  "output": 393,
+  "thinking": 189,
+  "cost": 0.114,
+  "errors": 0
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:low",
+  "rep": 2,
+  "failed": true,
+  "rulings": false,
+  "chosen": [
+   "No"
+  ],
+  "why": [
+   "Let Imperial Order go so my own Mystical Space Typhoon and the spell Dark Magician of Chaos recovers will work this turn, and to save life points for Magical Scientist."
+  ],
+  "calls": 1,
+  "output": 413,
+  "thinking": 204,
+  "cost": 0.115,
+  "errors": 0
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:low",
+  "rep": 0,
+  "failed": true,
+  "rulings": false,
+  "chosen": [
+   "No"
+  ],
+  "why": [
+   "I let Imperial Order go so I stop paying 700 a turn and my own spells (set MST, a recovered Forceful Sentry) work this turn."
+  ],
+  "calls": 1,
+  "output": 562,
+  "thinking": 365,
+  "cost": 0.121,
+  "errors": 0
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": true,
+  "rulings": false,
+  "chosen": [
+   "No"
+  ],
+  "why": [
+   "Letting Imperial Order go saves 700 LP and turns my own spells back on, so the set Mystical Space Typhoon and a Dark Magician of Chaos spell recovery work this turn."
+  ],
+  "calls": 1,
+  "output": 627,
+  "thinking": 415,
+  "cost": 0.124,
+  "errors": 0
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": true,
+  "rulings": false,
+  "chosen": [
+   "No"
+  ],
+  "why": [
+   "I hold no spells that Imperial Order protects, and dropping it saves 700 LP and lets my set Mystical Space Typhoon and Dark Magician of Chaos's spell recovery work this turn."
+  ],
+  "calls": 1,
+  "output": 988,
+  "thinking": 763,
+  "cost": 0.138,
+  "errors": 0
+ },
+ {
+  "id": "yata_drops_imperial_order",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "rulings": false,
+  "chosen": [
+   "Yes"
+  ],
+  "why": [
+   "The opponent skipped their summon and is likely holding spells, so keeping Imperial Order up locks their hand and their Magician of Faith for 700 LP."
+  ],
+  "calls": 1,
+  "output": 4036,
+  "thinking": 3808,
+  "cost": 0.26,
+  "errors": 0
+ }
+]
