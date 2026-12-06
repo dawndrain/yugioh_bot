@@ -58,13 +58,27 @@ main{overflow-y:auto;height:100%}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
 .col h4{margin:0 0 6px;font-size:15px;font-weight:800;font-stretch:80%;display:flex;justify-content:space-between;border-bottom:1px solid var(--ink);padding-bottom:4px}
 .col h4 span{font-variant-numeric:tabular-nums}
-.row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:baseline;width:100%;text-align:left;border:0;border-left:5px solid var(--c);background:none;padding:6px 6px 6px 8px;margin:0 0 3px;cursor:pointer;border-radius:2px}
+.row{display:grid;grid-template-columns:22px 32px minmax(0,1fr);gap:8px;align-items:center;width:100%;text-align:left;border:0;border-left:5px solid var(--c);background:none;padding:6px 6px 6px 8px;margin:0 0 3px;cursor:pointer;border-radius:2px}
 .row:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
 .row[aria-pressed=true]{background:color-mix(in srgb,var(--c) 24%,transparent)}
 .row.hit{background:var(--hit)}
 .row .n{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
 .row .t{font-weight:600;font-size:15px;line-height:1.25}
 .row .m{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.thumb{width:32px;height:47px;border-radius:2px;object-fit:cover;background:color-mix(in srgb,var(--c) 30%,transparent);display:block}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin:0 0 22px}
+.tile{position:relative;border:0;padding:0;background:none;cursor:pointer;border-radius:4px;text-align:center;font-size:12px;line-height:1.2}
+.tile img,.tile .ph{width:100%;height:auto;aspect-ratio:168/245;border-radius:4px;display:block;object-fit:cover;background:color-mix(in srgb,var(--c) 30%,transparent)}
+.tile .ph{display:flex;align-items:center;justify-content:center;padding:6px;font-weight:600}
+.tile .x{position:absolute;top:4px;right:4px;background:var(--sel);color:var(--seltx);font-weight:800;border-radius:999px;padding:1px 8px;font-size:13px}
+.tile[aria-pressed=true] img,.tile[aria-pressed=true] .ph{outline:3px solid var(--ink);outline-offset:2px}
+.tile.hit img,.tile.hit .ph{outline:3px solid #e0b400;outline-offset:2px}
+.tile:hover img{filter:brightness(1.08)}
+.tiles-h{margin:0 0 8px;font-size:15px;font-weight:800;font-stretch:80%;border-bottom:1px solid var(--ink);padding-bottom:4px;display:flex;justify-content:space-between}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;height:42px}
+.seg button[aria-pressed=true]{background:var(--sel);color:var(--seltx)}
+.card .pic{width:168px;height:auto;max-width:100%;border-radius:6px;display:block;margin:0 0 12px}
 .extra{margin-top:22px}
 .extra .cols{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 22px}
 .empty{color:var(--mute);font-size:14px;padding:4px 0}
@@ -92,7 +106,7 @@ main{overflow-y:auto;height:100%}
 </div>
 <script>
 {
-const S = {data: null, group: "All", q: "", key: null, card: null};
+const S = {data: null, group: "All", q: "", key: null, card: null, view: "list"};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const GROUPS = ["Goat tournaments", "Kuhb Games", "Other formats", "Yugi-Kaiba"];
@@ -137,15 +151,35 @@ function rows(list, q) {
   return list.map(([c, n]) => {
     const k = S.data.cards[c];
     const hit = q && k.n.toLowerCase().includes(q);
-    return `<button class="row${hit ? " hit" : ""}" style="--c:${colour(k)}" data-c="${c}" aria-pressed="${c === S.card}"><span class="n">${n}</span><span class="t">${esc(k.n)}<span class="m">${esc(meta(k))}</span></span></button>`;
+    return `<button class="row${hit ? " hit" : ""}" style="--c:${colour(k)}" data-c="${c}" aria-pressed="${c === S.card}"><span class="n">${n}</span>${pic(k, "thumb")}<span class="t">${esc(k.n)}<span class="m">${esc(meta(k))}</span></span></button>`;
   }).join("");
+}
+
+const pic = (k, cls) => k.b != null ? `<img class="${cls}" data-b="${k.b}" data-i="${k.i}" alt="" decoding="async" width="168" height="245">` : `<span class="${cls}"></span>`;
+const bundles = new Map();
+function hydrate() {
+  document.querySelectorAll("img[data-b]:not([src])").forEach(img => {
+    const b = img.dataset.b;
+    if (!bundles.has(b)) bundles.set(b, fetch(`b/${b}.json`).then(r => r.json()).catch(() => { bundles.delete(b); return {}; }));
+    bundles.get(b).then(m => { const d = m[img.dataset.i]; if (d) img.src = "data:image/jpeg;base64," + d; });
+  });
+}
+
+function tiles(title, list, q) {
+  if (!list.length) return "";
+  return `<h4 class="tiles-h">${title}<span>${total(list)}</span></h4><div class="tiles">` + list.map(([c, n]) => {
+    const k = S.data.cards[c];
+    const hit = q && k.n.toLowerCase().includes(q);
+    const face = k.b != null ? `<img data-b="${k.b}" data-i="${k.i}" alt="${esc(k.n)}" decoding="async" width="168" height="245">` : `<span class="ph">${esc(k.n)}</span>`;
+    return `<button class="tile${hit ? " hit" : ""}" style="--c:${colour(k)}" data-c="${c}" aria-pressed="${c === S.card}" title="${esc(k.n)}">${face}${n > 1 ? `<span class="x">×${n}</span>` : ""}</button>`;
+  }).join("") + `</div>`;
 }
 
 function renderCard(d) {
   const c = S.card && S.data.cards[S.card];
   if (!c) return `<div class="card"><h5>Card text</h5><p class="m">Choose a card in the list to read it here.</p></div>`;
   const others = S.data.decks.filter(x => x.key !== d.key && x.main.concat(x.extra).some(([k]) => k === S.card));
-  return `<div class="card" style="--c:${colour(c)}"><h5>${esc(c.n)}</h5><div class="m">${esc(meta(c))}</div><p>${esc(c.x)}</p>` +
+  return `<div class="card" style="--c:${colour(c)}">${c.b != null ? `<img class="pic" data-b="${c.b}" data-i="${c.i}" alt="" width="168" height="245">` : ""}<h5>${esc(c.n)}</h5><div class="m">${esc(meta(c))}</div><p>${esc(c.x)}</p>` +
     `<div class="also">${others.length ? `Also in ${others.length} other deck${others.length > 1 ? "s" : ""}: ` + others.slice(0, 12).map(o => `<button data-k="${esc(o.key)}">${esc(o.name)}</button>`).join(", ") + (others.length > 12 ? ", …" : "") : "In no other deck here."}</div></div>`;
 }
 
@@ -159,14 +193,16 @@ function renderDeck() {
   const rec = d.rec.length ? `<ul class="rec">${d.rec.map(([lab, w, l, dr]) => `<li>${esc(lab)}: <b>${w}–${l}${dr ? `–${dr}` : ""}</b></li>`).join("")}</ul>` : "";
   $("main").innerHTML = `<article class="sheet">
     <div class="head"><div><h2>${esc(d.name)}</h2><p class="src">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.src)}</a>` : esc(d.src)} · <code>${esc(d.key)}</code></p></div>
-    <div class="tools"><button id="copy">Copy .ydk</button></div></div>
+    <div class="tools"><span class="seg" role="group" aria-label="View"><button data-view="list" aria-pressed="${S.view === "list"}">List</button><button data-view="pics" aria-pressed="${S.view === "pics"}">Pictures</button></span><button id="copy">Copy .ydk</button></div></div>
     <div class="tally"><span><b>${total(d.main)}</b>main</span><span><b>${total(m)}</b>monsters</span><span><b>${total(s)}</b>spells</span><span><b>${total(t)}</b>traps</span><span><b>${total(d.extra)}</b>extra</span></div>
     ${rec}
     <div class="body"><div>
+      ${S.view === "pics" ? tiles("Monsters", m, q) + tiles("Spells", s, q) + tiles("Traps", t, q) + tiles("Extra Deck", d.extra, q) : `
       <div class="cols">${col("Monsters", m)}${col("Spells", s)}${col("Traps", t)}</div>
-      <div class="extra"><div class="col"><h4>Extra Deck<span>${total(d.extra)}</span></h4></div>${d.extra.length ? `<div class="cols">${rows(d.extra, q)}</div>` : `<p class="empty">None</p>`}</div>
+      <div class="extra"><div class="col"><h4>Extra Deck<span>${total(d.extra)}</span></h4></div>${d.extra.length ? `<div class="cols">${rows(d.extra, q)}</div>` : `<p class="empty">None</p>`}</div>`}
     </div>${renderCard(d)}</div></article>`;
   document.querySelectorAll(".list button[data-k]").forEach(b => b.setAttribute("aria-current", b.dataset.k === d.key));
+  hydrate();
 }
 
 function pick(key, push) {
@@ -187,7 +223,9 @@ $("q").addEventListener("input", e => { S.q = e.target.value; renderList(); if (
 $("chips").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (!b) return; S.group = b.dataset.g; renderChips(); renderList(); });
 $("list").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (b) pick(b.dataset.k, true); });
 $("main").addEventListener("click", e => {
-  const r = e.target.closest("button.row");
+  const v = e.target.closest("button[data-view]");
+  if (v) { S.view = v.dataset.view; renderDeck(); return; }
+  const r = e.target.closest("button.row, button.tile");
   if (r) { S.card = r.dataset.c; renderDeck(); return; }
   const k = e.target.closest(".also button[data-k]");
   if (k) { const c = S.card; pick(k.dataset.k, true); S.card = c; renderDeck(); return; }

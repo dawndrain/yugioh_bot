@@ -3,9 +3,11 @@ record each deck has in our Claude games.
 
   .venv/bin/python viewer/build_deck_browser.py [--out replays/llm/decks_site]
 
-Writes index.html (viewer/decks_template.html) and decks.json into --out.
+Writes index.html (viewer/decks_template.html), decks.json and b/<n>.json
+(card pictures, base64 in bundles, from the YGOPRODeck CDN, cached in viewer/card_cache) into --out.
 """
 import argparse
+import base64
 import collections
 import glob
 import json
@@ -22,6 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, "llm"))
 from ygo.ocgcore import CoreLib  # noqa: E402
 from ygo.pool import DECKS, load_deck  # noqa: E402
 from ygo.llmagent import clean  # noqa: E402
+from build_replays import fetch  # noqa: E402
 
 RUNS = {  # recorded round robins whose results go on each deck's page
     "t2_fable_high": "Fable, high effort, cross-format field",
@@ -65,7 +68,8 @@ def card_info(db, c):
                "ritual" if t & 0x80 else "")
     if kind == "t":
         sub = ("continuous" if t & 0x20000 else "counter" if t & 0x100000 else "")
-    out = dict(n=clean(db.name(c)), k=kind, s=sub, x=db.text(c))
+    out = dict(n=clean(db.name(c)), k=kind, s=sub, x=db.text(c),
+               i=r.get("alias") or c)  # picture id: the original printing
     if kind == "m":
         out.update(l=r.get("level", 0) & 0xFF, a=r.get("atk"), d=r.get("def_"),
                    r=RACES.get(r.get("race"), ""), at=ATTRS.get(r.get("attribute"), ""))
@@ -119,6 +123,8 @@ def records():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(ROOT, "replays", "llm", "decks_site"))
+    ap.add_argument("--bundles", type=int, default=250,
+                    help="picture bundles (b/<n>.json); keep files under 256")
     args = ap.parse_args()
     db = CoreLib(verbose_errors=False).db
     rec = records()
@@ -142,7 +148,43 @@ if __name__ == "__main__":
                           group=group(key, fmt),
                           src=src, url=url, main=cnt(main), extra=cnt(extra),
                           rec=rec.get(key, []), ydk=ydk.strip() + "\n"))
-    os.makedirs(args.out, exist_ok=True)
+    # pictures: packed into bundles (an artifact holds at most 512 files);
+    # cards are ordered by the first deck (in the page's order) that plays
+    # them, so a deck's pictures sit in a few neighbouring bundles
+    order = {g: i for i, g in enumerate(["Goat tournaments", "Kuhb Games",
+                                          "Other formats", "Yugi-Kaiba"])}
+    shown = sorted(decks, key=lambda d: (order[d["group"]], d["name"].lower()))
+    freq = collections.Counter(c for d in decks for c, _ in d["main"] + d["extra"])
+    first = {}
+    for i, d in enumerate(shown):
+        for c, _ in d["main"] + d["extra"]:
+            first.setdefault(c, i)
+    pics, missing = {}, []
+    for c in sorted(cards, key=lambda c: (-(freq[c] >= 12), first[c], -freq[c])):
+        info = cards[c]
+        if info["i"] in pics:
+            continue
+        src = fetch(info["i"])
+        if src:
+            with open(src, "rb") as f:
+                pics[info["i"]] = base64.b64encode(f.read()).decode()
+        else:
+            missing.append(info["n"])
+    ids = list(pics)
+    per = -(-len(ids) // args.bundles)
+    bdir = os.path.join(args.out, "b")
+    shutil.rmtree(bdir, ignore_errors=True)
+    os.makedirs(bdir)
+    where = {}
+    for k in range(0, len(ids), per):
+        with open(os.path.join(bdir, f"{k // per}.json"), "w") as f:
+            json.dump({str(i): pics[i] for i in ids[k:k + per]}, f)
+        for i in ids[k:k + per]:
+            where[i] = k // per
+    for info in cards.values():
+        info["b"] = where.get(info["i"])
+    if missing:
+        print(f"no picture for {len(missing)} cards: {', '.join(sorted(missing)[:20])}")
     with open(os.path.join(args.out, "decks.json"), "w") as f:
         json.dump(dict(decks=decks, cards=cards), f, separators=(",", ":"))
     shutil.copy(os.path.join(HERE, "decks_template.html"),
