@@ -1,0 +1,442 @@
+{
+ "spec": "fable:high",
+ "note": "second round: 13 decks, conversation memory, full chain windows, visible targets, pilot notes and rulings",
+ "games": 78,
+ "ladder": [
+  {
+   "deck": "chaos_turbo",
+   "label": "Chaos Turbo (Goat format, 2005)",
+   "elo": 1744,
+   "lo": 1560,
+   "hi": 2054,
+   "wins": 10.0,
+   "losses": 2.0
+  },
+  {
+   "deck": "infernity",
+   "label": "Infernity (Frog format, mid-2010)",
+   "elo": 1611,
+   "lo": 1413,
+   "hi": 1944,
+   "wins": 8.0,
+   "losses": 4.0
+  },
+  {
+   "deck": "gladiator_beast",
+   "label": "Gladiator Beast (Gladiator format, 2008)",
+   "elo": 1554,
+   "lo": 1344,
+   "hi": 1772,
+   "wins": 7.0,
+   "losses": 5.0
+  },
+  {
+   "deck": "teledad",
+   "label": "TeleDAD (TeleDAD format, January 2009)",
+   "elo": 1554,
+   "lo": 1344,
+   "hi": 1803,
+   "wins": 7.0,
+   "losses": 5.0
+  },
+  {
+   "deck": "lightsworn",
+   "label": "Lightsworn (Lightsworn format, 2010)",
+   "elo": 1554,
+   "lo": 1331,
+   "hi": 1788,
+   "wins": 7.0,
+   "losses": 5.0
+  },
+  {
+   "deck": "tengu_plant",
+   "label": "Tengu Plant Synchro (Tengu Plant format, late 2011)",
+   "elo": 1554,
+   "lo": 1388,
+   "hi": 1827,
+   "wins": 7.0,
+   "losses": 5.0
+  },
+  {
+   "deck": "blackwing",
+   "label": "Blackwing (Edison format, 2010)",
+   "elo": 1500,
+   "lo": 1290,
+   "hi": 1775,
+   "wins": 6.0,
+   "losses": 6.0
+  },
+  {
+   "deck": "quickdraw",
+   "label": "Quickdraw Plant Synchro (Edison format, 2010)",
+   "elo": 1500,
+   "lo": 1328,
+   "hi": 1704,
+   "wins": 6.0,
+   "losses": 6.0
+  },
+  {
+   "deck": "goat_control",
+   "label": "Goat Control (Goat format, 2005)",
+   "elo": 1445,
+   "lo": 1233,
+   "hi": 1662,
+   "wins": 5.0,
+   "losses": 7.0
+  },
+  {
+   "deck": "perfect_circle",
+   "label": "Perfect Circle Monarch (Perfect Circle format, 2008)",
+   "elo": 1445,
+   "lo": 1171,
+   "hi": 1649,
+   "wins": 5.0,
+   "losses": 7.0
+  },
+  {
+   "deck": "yata_chaos",
+   "label": "Yata-Lock Chaos Control (Chaos format, 2004)",
+   "elo": 1389,
+   "lo": 1125,
+   "hi": 1625,
+   "wins": 4.0,
+   "losses": 8.0
+  },
+  {
+   "deck": "frog_otk",
+   "label": "Frog OTK (Edison format, 2010)",
+   "elo": 1389,
+   "lo": 1083,
+   "hi": 1572,
+   "wins": 4.0,
+   "losses": 8.0
+  },
+  {
+   "deck": "chaos_return",
+   "label": "Chaos Return (Chaos Return format, 2006)",
+   "elo": 1255,
+   "lo": 956,
+   "hi": 1442,
+   "wins": 2.0,
+   "losses": 10.0
+  }
+ ],
+ "matchups": {
+  "blackwing|chaos_return": [
+   1.0,
+   0.0
+  ],
+  "blackwing|chaos_turbo": [
+   1.0,
+   0.0
+  ],
+  "blackwing|frog_otk": [
+   0.0,
+   1.0
+  ],
+  "blackwing|gladiator_beast": [
+   1.0,
+   0.0
+  ],
+  "blackwing|goat_control": [
+   1.0,
+   0.0
+  ],
+  "blackwing|infernity": [
+   1.0,
+   0.0
+  ],
+  "blackwing|lightsworn": [
+   0.0,
+   1.0
+  ],
+  "blackwing|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "blackwing|quickdraw": [
+   0.0,
+   1.0
+  ],
+  "blackwing|teledad": [
+   0.0,
+   1.0
+  ],
+  "blackwing|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "blackwing|yata_chaos": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|chaos_turbo": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|frog_otk": [
+   1.0,
+   0.0
+  ],
+  "chaos_return|gladiator_beast": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|goat_control": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|infernity": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|lightsworn": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|perfect_circle": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|quickdraw": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|teledad": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "chaos_return|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|frog_otk": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|gladiator_beast": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|goat_control": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|infernity": [
+   0.0,
+   1.0
+  ],
+  "chaos_turbo|lightsworn": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|quickdraw": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|teledad": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|tengu_plant": [
+   1.0,
+   0.0
+  ],
+  "chaos_turbo|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "frog_otk|gladiator_beast": [
+   1.0,
+   0.0
+  ],
+  "frog_otk|goat_control": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|infernity": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|lightsworn": [
+   1.0,
+   0.0
+  ],
+  "frog_otk|perfect_circle": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|quickdraw": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|teledad": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "frog_otk|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|goat_control": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|infernity": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|lightsworn": [
+   0.0,
+   1.0
+  ],
+  "gladiator_beast|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|quickdraw": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|teledad": [
+   1.0,
+   0.0
+  ],
+  "gladiator_beast|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "gladiator_beast|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "goat_control|infernity": [
+   1.0,
+   0.0
+  ],
+  "goat_control|lightsworn": [
+   0.0,
+   1.0
+  ],
+  "goat_control|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "goat_control|quickdraw": [
+   0.0,
+   1.0
+  ],
+  "goat_control|teledad": [
+   0.0,
+   1.0
+  ],
+  "goat_control|tengu_plant": [
+   1.0,
+   0.0
+  ],
+  "goat_control|yata_chaos": [
+   0.0,
+   1.0
+  ],
+  "infernity|lightsworn": [
+   1.0,
+   0.0
+  ],
+  "infernity|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "infernity|quickdraw": [
+   1.0,
+   0.0
+  ],
+  "infernity|teledad": [
+   1.0,
+   0.0
+  ],
+  "infernity|tengu_plant": [
+   1.0,
+   0.0
+  ],
+  "infernity|yata_chaos": [
+   0.0,
+   1.0
+  ],
+  "lightsworn|perfect_circle": [
+   1.0,
+   0.0
+  ],
+  "lightsworn|quickdraw": [
+   1.0,
+   0.0
+  ],
+  "lightsworn|teledad": [
+   0.0,
+   1.0
+  ],
+  "lightsworn|tengu_plant": [
+   1.0,
+   0.0
+  ],
+  "lightsworn|yata_chaos": [
+   0.0,
+   1.0
+  ],
+  "perfect_circle|quickdraw": [
+   0.0,
+   1.0
+  ],
+  "perfect_circle|teledad": [
+   1.0,
+   0.0
+  ],
+  "perfect_circle|tengu_plant": [
+   1.0,
+   0.0
+  ],
+  "perfect_circle|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "quickdraw|teledad": [
+   0.0,
+   1.0
+  ],
+  "quickdraw|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "quickdraw|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "teledad|tengu_plant": [
+   0.0,
+   1.0
+  ],
+  "teledad|yata_chaos": [
+   1.0,
+   0.0
+  ],
+  "tengu_plant|yata_chaos": [
+   1.0,
+   0.0
+  ]
+ },
+ "first_player_score": 0.5128205128205128,
+ "cost_usd": 460.0,
+ "mean_turns": 10.294871794871796,
+ "errors": []
+}

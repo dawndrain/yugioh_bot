@@ -189,13 +189,24 @@ def main():
         for tdir in args.tournament:
             with open(os.path.join(tdir, "summary.json")) as fh:
                 td = json.load(fh)
-            summ = lt.summarize(td["results"], td["decks"], reps=200)
+            saved = os.path.join(os.path.dirname(HERE), "results",
+                                 os.path.basename(tdir.rstrip("/")) + ".json")
+            if os.path.exists(saved):  # the ladder as reported
+                with open(saved) as fh:
+                    summ = json.load(fh)
+                if summ.get("games") != sum("error" not in r for r in td["results"]):
+                    summ = lt.summarize(td["results"], td["decks"], reps=100)
+            else:
+                summ = lt.summarize(td["results"], td["decks"], reps=100)
+            rnd = re.match(r"t(\d+)_", os.path.basename(tdir.rstrip("/")))
+            label = {"1": "round 1 (before the harness fixes)",
+                     "2": "round 2"}.get(rnd.group(1) if rnd else "", "")
             games = [dict(a=r["job"]["deck0"], b=r["job"]["deck1"],
                           w=r["winner"], turns=r["turns"],
                           key=re.sub(r"\.json$", "", os.path.basename(r["job"]["out"])))
                      for r in td["results"] if "error" not in r]
             extra["tournaments"].append(dict(
-                spec=td["spec"], games=games, ladder=summ["ladder"],
+                spec=td["spec"], label=label, games=games, ladder=summ["ladder"],
                 n=summ["games"], cost=summ["cost_usd"],
                 first=summ["first_player_score"], turns=summ["mean_turns"]))
     if args.highlights:
@@ -224,19 +235,30 @@ def main():
                 id=c["id"], key=key, step=c["step"], deck=c["deck"],
                 what=c["what"], rates=rates))
     if args.split:
-        os.makedirs(os.path.join(args.split, "g"), exist_ok=True)
-        os.makedirs(os.path.join(args.split, "img"), exist_ok=True)
-        for r in replays:
-            if r.get("gz") is None:
-                r["gz"] = base64.b64encode(gzip.compress(json.dumps(
-                    r.pop("data"), separators=(",", ":")).encode(), 9)).decode()
-            with open(os.path.join(args.split, "g", r["key"] + ".json"), "w") as fh:
-                json.dump({"gz": r.pop("gz")}, fh)
-            r["file"] = f"g/{r['key']}.json"
-        for img_id, uri in list(images.items()):
-            with open(os.path.join(args.split, "img", f"{img_id}.jpg"), "wb") as fh:
-                fh.write(base64.b64decode(uri.split(",", 1)[1]))
-            images[img_id] = f"img/{img_id}.jpg"
+        # a handful of bundles rather than one file per game and per card:
+        # games are fetched a bundle at a time when first opened, pictures
+        # in the background after the page is up
+        os.makedirs(args.split, exist_ok=True)
+        per = 12
+        for k in range(0, len(replays), per):
+            bundle = {}
+            for r in replays[k:k + per]:
+                if r.get("gz") is None:
+                    r["gz"] = base64.b64encode(gzip.compress(json.dumps(
+                        r.pop("data"), separators=(",", ":")).encode(), 9)).decode()
+                bundle[r["key"]] = r.pop("gz")
+                r["bundle"] = f"games{k // per:02d}.json"
+            with open(os.path.join(args.split, f"games{k // per:02d}.json"), "w") as fh:
+                json.dump(bundle, fh)
+        ids = sorted(images)
+        nb = 4
+        extra["imageBundles"] = []
+        for k in range(nb):
+            part = {i: images[i].split(",", 1)[1] for i in ids[k::nb]}
+            with open(os.path.join(args.split, f"cards{k}.json"), "w") as fh:
+                json.dump(part, fh)
+            extra["imageBundles"].append(f"cards{k}.json")
+        images = {}
         args.out = os.path.join(args.split, "index.html")
     blob = json.dumps({"replays": replays, "images": images, **extra})
     blob = blob.replace("</", "<\\/")

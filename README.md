@@ -38,13 +38,48 @@ with ProjectIgnis card scripts, driven through a ctypes binding in `ygo/`.
 
 ## What we found so far
 
-**Claude Fable at low effort is a mediocre pilot, and that decides the
-deck ranking.** In the first round robin (12 decks, 66 games, about $3 a
-game) Goat Control tied for first at 8-3. Watching its wins, most were
-handed over by the other pilot: spending five cards to make one small
-Synchro, giving back a stolen Stardust Dragon, Normal Summoning a Flip
-monster. Decks made of individually strong cards survive a careless
-pilot; combo decks do not.
+Two round robins have been played. Round 1 (12 decks, Fable at low
+effort) turned out to have harness bugs that hid plays from the models,
+so round 2 is the one to read: 13 decks, one game per pairing with Fable
+at high effort (78 games, $460) and two per pairing with Haiku (156
+games, $24).
+
+| Deck | Fable, high effort | Haiku | Fable, low effort (round 1) |
+|---|---|---|---|
+| Chaos Turbo (2005) | 10-2 | 16-8 | 2-9 |
+| Infernity (2010) | 8-4 | 6-18 | 7-4 |
+| Gladiator Beast (2008) | 7-5 | 12-12 | 5-6 |
+| TeleDAD (2009) | 7-5 | 8-16 | 6-5 |
+| Lightsworn (2010) | 7-5 | 17-7 | 8-3 |
+| Tengu Plant (2011) | 7-5 | 15-9 | not played |
+| Blackwing (2010) | 6-6 | 17-7 | 8-3 |
+| Quickdraw Plant (2010) | 6-6 | 15-9 | 4-7 |
+| Goat Control (2005) | 5-7 | 10-14 | 8-3 |
+| Perfect Circle (2008) | 5-7 | 11-13 | 5-6 |
+| Yata-Lock Chaos (2004) | 4-8 | 13-11 | 5-6 |
+| Frog OTK (2010) | 4-8 | 4-20 | 3-8 |
+| Chaos Return (2006) | 2-10 | 12-12 | 5-6 |
+
+Full ladders with Elo and intervals are in `results/`.
+
+**The ranking depends on who is piloting.** The Fable and Haiku ladders
+barely agree (rank correlation 0.21). Infernity goes 8-4 under Fable and
+6-18 under Haiku; TeleDAD 7-5 and 8-16. Both are combo decks that need
+sequencing. Lightsworn and Blackwing, which mostly play themselves, top
+the Haiku ladder at 17-7 and are mid-table under Fable.
+
+**Twelve games per deck is not much.** A deck's Elo is known to about
+plus or minus 110 with Fable's 12 games. Chaos Turbo's 10-2 stands out,
+and it also did well under Haiku, but its swing from 2-9 in round 1 has
+not been explained by watching the games, and Chaos Return's 2-10 is as
+likely bad luck as weakness. Going first won 51% of the Fable games and
+56% of the Haiku ones.
+
+**Low-effort Fable is a mediocre pilot.** In round 1 Goat Control tied
+for first at 8-3. Watching its wins, most were handed over by the other
+pilot: spending five cards to make one small Synchro, giving back a
+stolen Stardust Dragon, Normal Summoning a Flip monster. Decks made of
+individually strong cards survive a careless pilot; combo decks do not.
 
 ![Tournament grid and flagged misplays](docs/results.png)
 
@@ -68,17 +103,16 @@ was Summoned this turn so it cannot attack") and loses track of the board
 within a turn. A block of general strategy advice in the prompt made it
 worse (it lost 3-7 to the same prompt without it): it turned passive.
 
-**Things the harness got wrong, found by watching games.** The first
-tournament hid whole classes of plays from the models, because the chain
-windows were filtered by a rule written for a search bot: Gladiator
-Beasts were never offered their tag-out, Blackwings never offered Kalut.
-Players also could not see what an opponent's effect was targeting. Both
-are fixed; the first-round results in `results/` predate the fixes and
-are kept only as a record.
+**Things the harness got wrong, found by watching games.** Round 1 hid
+whole classes of plays from the models, because the chain windows were
+filtered by a rule written for a search bot: Gladiator Beasts were never
+offered their tag-out, Blackwings never offered Kalut. Players also could
+not see what an opponent's effect was targeting. Both were fixed before
+round 2.
 
-**Cost.** A conversation per player per game, with the CLI's prompt
-caching, runs about $3 a game for Fable at low effort and $4-5 at high;
-Haiku is about 10 cents. The first design (a fresh stateless call per
+**Cost.** With a conversation per player per game and the CLI's prompt
+caching, a Fable game costs about $3 at low effort and about $6 at high;
+a Haiku game about 15 cents. The first design (a fresh stateless call per
 decision) cost $9.
 
 ## Running it
@@ -151,7 +185,7 @@ the model) belong to it.
 
 ## Caveats
 
-- Sample sizes are small. Eleven games per deck puts a deck's Elo within
+- Sample sizes are small. Twelve games per deck puts a deck's Elo within
   about plus or minus 110, so the ladders sort decks into rough tiers and
   nothing finer.
 - Only 67 pre-errata and 191 Goat-era card versions exist in the card

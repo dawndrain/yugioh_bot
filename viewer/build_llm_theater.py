@@ -9,6 +9,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -44,7 +45,9 @@ if __name__ == "__main__":
             if f not in files and os.path.exists(f):
                 files.append(f)
     tourn = []
-    for d in sorted(glob.glob(os.path.join(ROOT, "replays/llm/t*_*/summary.json"))):
+    # newest round first, Fable before Haiku within a round
+    for d in sorted(glob.glob(os.path.join(ROOT, "replays/llm/t*_*/summary.json")),
+                    key=lambda p: (-int(re.search(r"/t(\d+)_", p).group(1)), "haiku" in p)):
         tourn += ["--tournament", os.path.dirname(d)]
     subprocess.run([sys.executable, os.path.join(HERE, "build_replays.py"),
                     "--template", "llm", "--gz", "--highlights",

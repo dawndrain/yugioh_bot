@@ -585,12 +585,16 @@ function inflateGame(r){
   const bin = atob(r.gz); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   r.data = JSON.parse(pako.ungzip(bytes, {to: "string"})); r.gz = null;
 }
+const bundles = {};
+// card pictures arrive in the background on a multi-file page; redraw when each batch lands
+(DATA.imageBundles || []).forEach(f => fetch(f).then(x => x.json()).then(j => { for (const id in j) DATA.images[id] = "data:image/jpeg;base64," + j[id]; if (R && R.data) { lastStep = null; go(step); } }).catch(() => {}));
 let pendingJump = null;   // raw step to open once a game has loaded
 function load(k){
   R = DATA.replays[k]; step = 0;
-  if (!R.data && !R.gz && R.file) {   // multi-file page: fetch the game on first use
+  if (!R.data && !R.gz && R.bundle) {   // multi-file page: fetch this game's bundle on first use
     document.getElementById("meta").innerHTML = `<b>${esc(R.title)}</b> — loading…`;
-    const want = R; fetch(R.file).then(x => x.json()).then(j => { want.gz = j.gz; if (R === want) load(k); }).catch(e => { document.getElementById("meta").textContent = "could not load this game: " + e; });
+    const want = R; bundles[R.bundle] = bundles[R.bundle] || fetch(R.bundle).then(x => x.json());
+    bundles[R.bundle].then(j => { DATA.replays.forEach(r => { if (r.bundle === want.bundle && !r.data && !r.gz) r.gz = j[r.key]; }); if (R === want) load(k); }).catch(e => { document.getElementById("meta").textContent = "could not load this game: " + e; });
     return;
   }
   inflateGame(R);
@@ -613,7 +617,7 @@ function renderTournaments(){
   const host = document.getElementById("tourn"); host.innerHTML = "";
   (DATA.tournaments || []).forEach((T, ti) => {
     const d = el("details","tourn"); if (ti === 0) d.open = true;
-    d.appendChild(el("summary", null, `Round robin · ${esc(T.spec)}<span>${T.n} games · ${money(T.cost)} · first player won ${fmt(100*T.first)}% · ${fmt(T.turns,1)} turns a game</span>`));
+    d.appendChild(el("summary", null, `Round robin · ${esc(T.spec)}${T.label ? " · " + esc(T.label) : ""}<span>${T.n} games · ${money(T.cost)} · first player won ${fmt(100*T.first)}% · ${fmt(T.turns,1)} turns a game</span>`));
     const decks = T.ladder.map(r => r.deck), short = Object.fromEntries(T.ladder.map(r => [r.deck, r.label.split(" (")[0]]));
     const pair = {}; T.games.forEach(g => { (pair[g.a+"|"+g.b] = pair[g.a+"|"+g.b] || []).push(g); (pair[g.b+"|"+g.a] = pair[g.b+"|"+g.a] || []).push(g); });
     const haveKey = k => DATA.replays.findIndex(r => r.key === k);
