@@ -147,6 +147,8 @@ DECKS = {
         "Stein OTK (Goat format, 2005)", "goat"),
     "empty_jar": ("decks/empty_jar_gboat02_5th.ydk",
         "Empty Jar (Goat format, 2005)", "goat"),
+    "library_ftk": ("decks/library_ftk_obel06_1st.ydk",
+        "Library FTK (Goat format, 2005)", "goat"),
     "swag": ("decks/swag_gfcs25_top8.ydk",
         "SWAG (Goat format, 2005)", "goat"),
     # Kuhb Games lists (decks/kuhb/README.md)
@@ -487,6 +489,27 @@ GOAT_FIELD = ["goat_control", "chaos_turbo", "warrior", "panda_burn",
               "kuhb_bugroth_otk_2025", "kuhb_lamb_slam"]
 
 # later-format decks tried against Chaos Turbo
+# the Goat tournament lists (Format Library, plus SWAG)
+GOAT_TOURNAMENT = ["goat_control", "chaos_turbo", "warrior", "panda_burn",
+                   "chaos_control", "chaos_recruiter", "earth_last_will",
+                   "goat_exodia", "reasoning_gate", "stein_gate", "cat_otk",
+                   "relinquished", "goat_zombie", "flip_warrior", "drain_burn",
+                   "gravekeeper", "goat_monarch", "stein_otk", "empty_jar",
+                   "swag", "library_ftk"]
+# Kuhb Games decks picked for the Goat round robin (December 2026)
+GOAT_MEMES = ["kuhb_ben_kei_otk_2026", "kuhb_pacman_finals",
+              "kuhb_cold_wave_monarch", "kuhb_dark_magician",
+              "kuhb_dmoc_economics_ftk", "kuhb_earth_aggro_dangi",
+              "kuhb_exodia_butzemmon", "kuhb_gumo_sumo", "kuhb_heavy_slump",
+              "kuhb_hino_kagu_tsuchi", "kuhb_horus_reasoning_gate",
+              "kuhb_lamb_slam", "kuhb_lockdown_burn",
+              "kuhb_machine_reasoning_gate", "kuhb_panda_burn",
+              "kuhb_relinquished_chaos", "kuhb_robbin_goblin_novaethos",
+              "kuhb_speed_burn", "kuhb_the_creator", "kuhb_limited_list",
+              "kuhb_shield_and_sword_aggro", "kuhb_yamata_dragon_burn",
+              "kuhb_zombies_top8"]
+GOAT_FIELD2 = GOAT_TOURNAMENT + GOAT_MEMES
+
 CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
                "dino_rabbit", "wind_up", "inzektor", "chaos_dragon",
                "dragon_ruler"]

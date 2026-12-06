@@ -208,6 +208,13 @@ Every registered deck, as the engine loads it (card versions resolved for the de
 
 **Extra (15):** Black Skull Dragon, Dark Balter the Terrible, Darkfire Dragon, Deepsea Shark, Dragoness the Wicked Knight, Fiend Skull Dragon, Flame Ghost, 3× Gaia the Dragon Champion, Giltia the D. Knight, Karbonala Warrior, Master of Oz, Reaper on the Nightmare, Thousand-Eyes Restrict
 
+## `library_ftk` — Library FTK (Goat format, 2005)
+`decks/library_ftk_obel06_1st.ydk`
+
+**Main (40):** Cyber Jar, 3× Royal Magical Library, 3× Thunder Dragon, 3× A Feather of the Phoenix, 3× Archfiend's Oath, Black Pendant, Card Destruction, 3× Convulsion of Nature, 3× Giant Trunade, Graceful Charity, 2× Level Limit - Area B, Pot of Greed, Premature Burial, 3× Reload, Reversal Quiz, 3× Spell Reproduction, 3× Toon Table of Contents, 2× Toon World, 2× Upstart Goblin
+
+**Extra (15):** Dark Balter the Terrible, Dark Blade the Dragon Knight, Darkfire Dragon, Dragoness the Wicked Knight, Fiend Skull Dragon, Gatling Dragon, Giltia the D. Knight, King Dragun, Ojama King, Reaper on the Nightmare, Ryu Senshi, The Last Warrior from Another Planet, 3× Thousand-Eyes Restrict
+
 ## `swag` — SWAG (Goat format, 2005)
 `decks/swag_gfcs25_top8.ydk`
 
