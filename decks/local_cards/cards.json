@@ -1,0 +1,9 @@
+[
+ {
+  "id": 529071332,
+  "base": 29071332,
+  "name": "Armory Arm (Pre-Errata)",
+  "text": "1 Tuner + 1 or more non-Tuner monsters\nOnce per turn, you can equip this card to a monster OR unequip it to Special Summon this card in face-up Attack Position. While equipped to a monster by this effect, that monster gains 1000 ATK. When the equipped monster destroys a monster by battle and sends it to the Graveyard, inflict damage to your opponent equal to the destroyed monster's ATK.",
+  "why": "The first erratum added 'equal to the ATK of the destroyed monster in the Graveyard'. The modern script deals no damage if the monster has left the Graveyard by resolution, which breaks the 2010 Frog OTK loop with Colossal Fighter (it revives itself first). This copy fixes the damage when the effect activates."
+ }
+]

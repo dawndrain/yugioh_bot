@@ -14,6 +14,9 @@ is them) for the ATK of the monster destroyed, which is Colossal Fighter's
 2800 or more. Colossal Fighter then revives itself with its own effect and,
 being newly Summoned, can attack again. Each crash costs you only the
 difference in ATK and deals them 2800+; three crashes end the game.
+When Colossal Fighter is destroyed you are asked whether to chain its
+revive to Armory Arm's burn: say yes every time. Both happen (the burn
+amount is fixed when Armory Arm's effect activates).
 It needs an opponent's monster whose ATK plus 1000 beats Colossal Fighter;
 Brain Control and Giant Trunade/Heavy Storm clear the way first.
 Until the loop is ready, the Frog engine (Swap Frog sending Frogs to the

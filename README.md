@@ -163,6 +163,11 @@ Other entry points:
   that surprised a model in a recorded game. One sentence about Snatch
   Steal and face-down monsters took that misplay from 3 of 3 to 0 of 3.
 
+- `decks/local_cards/` holds era versions of cards that the card database
+  lacks. The first is the original printing of Armory Arm: its erratum
+  quietly broke the 2010 Frog deck's kill, which was found when a model
+  followed its pilot note into a loop that fizzled.
+
 ## Layout
 
 ```
@@ -190,7 +195,8 @@ the model) belong to it.
   nothing finer.
 - Only 67 pre-errata and 191 Goat-era card versions exist in the card
   database. A later deck's cards fall back to today's text when no old
-  version exists.
+  version exists. Round 2 was played before the Armory Arm fix, so Frog
+  OTK's results there are for a deck whose kill did not work.
 - The pilots are the limiting factor. Treat a deck's result as "how it
   does in these hands".
 

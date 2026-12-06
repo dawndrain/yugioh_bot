@@ -23,7 +23,9 @@ DEFAULT_CDBS = [
     os.path.join(REPO, "deps", "BabelCDB", "cards-unofficial.cdb"),
     os.path.join(REPO, "deps", "BabelCDB", "goat-entries.cdb"),
 ]
-DEFAULT_SCRIPT_DIRS = [os.path.join(REPO, "deps", "CardScripts")]
+LOCAL_CARDS = os.path.join(REPO, "decks", "local_cards")
+# local scripts first: the first file found for a name wins
+DEFAULT_SCRIPT_DIRS = [LOCAL_CARDS, os.path.join(REPO, "deps", "CardScripts")]
 
 # ocgapi_types.h
 DUEL_CREATION_SUCCESS = 0
@@ -170,7 +172,30 @@ class CardDatabase:
                     if s:
                         self.strings[cid * 16 + (i - 1)] = s
             conn.close()
+        self._load_local_cards()
         self._setcode_arrays = {}  # keep alive for the data reader
+
+    def _load_local_cards(self):
+        """Era versions of cards the database lacks (decks/local_cards):
+        each is a copy of a base card under a new id with its own script
+        and printed text, named "... (Pre-Errata)" so the deck loader
+        picks it up for old lists."""
+        path = os.path.join(LOCAL_CARDS, "cards.json")
+        if not os.path.exists(path):
+            return
+        import json
+        with open(path) as f:
+            for c in json.load(f):
+                base = self.cards.get(c["base"])
+                if base is None:
+                    continue
+                self.cards[c["id"]] = dict(base, id=c["id"], alias=c["base"])
+                self.names[c["id"]] = c["name"]
+                self.texts[c["id"]] = c.get("text") or self.texts.get(c["base"], "")
+                for n in range(16):
+                    v = self.strings.get(c["base"] * 16 + n)
+                    if v:
+                        self.strings[c["id"] * 16 + n] = v
 
     texts = None     # id -> card effect text
     strings = None   # code*16+n -> per-card effect string (option/desc ids)
