@@ -507,7 +507,7 @@ function renderPanel(s){
       if (!b) return;
       p.appendChild(el("div","seclabel", `<span class="badge p${i}">P${i+1}</span>${esc(d.players[i].split(" · ")[0])}: post-game review`));
       if (b.error) { p.appendChild(el("div","err", "review failed: " + esc(b.error))); return; }
-      [["rulings","Rulings that surprised it"],["best_play","Best play"],["worst_play","Worst play"],["deck_change","Deck change"]].forEach(([k, lab]) => {
+      [["rulings","Rulings that surprised it"],["decisive_play","Decisive play"],["best_play","Best play"],["worst_play","Worst play"],["deck_change","Deck change"]].forEach(([k, lab]) => {
         if (b[k]) p.appendChild(el("div","why", `<b>${lab}:</b> ${esc(b[k])}`));
       });
     });

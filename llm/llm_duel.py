@@ -209,7 +209,7 @@ def play(args, core=None, log=print):
             except Exception as e:
                 debriefs[i] = dict(error=f"{type(e).__name__}: {e}"[:300])
             d = debriefs[i] or {}
-            for k in ("rulings", "best_play", "worst_play", "deck_change"):
+            for k in ("rulings", "decisive_play", "best_play", "worst_play", "deck_change"):
                 if d.get(k):
                     log(f"[{names[i]} debrief] {k}: {d[k]}")
     out = record()

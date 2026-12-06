@@ -978,9 +978,12 @@ class ClaudeAgent:
         '"rulings": card interactions or rules that resolved differently '
         "from what you expected, or that you were unsure about. Name the "
         "cards and say what happened.\n"
-        '"best_play": the best play of the game, by either player, and why.\n'
+        '"decisive_play": the play that most decided the result, by either '
+        "player: the turn the game swung, whether or not the play took any "
+        "skill (a timely Snatch Steal or Black Luster Soldier counts). Say "
+        "whose it was and why it mattered.\n"
         '"worst_play": the worst play or biggest mistake of the game, by '
-        "either player (your own included), and why.\n"
+        "either player (your own included). Say whose it was and why.\n"
         '"deck_change": one change you would make to your decklist (a card '
         'out, a card in) and why, or "none".')
 
@@ -1029,7 +1032,7 @@ class ClaudeAgent:
             data = json.loads(m.group(0)) if m else {}
         except ValueError:
             data = {}
-        for k in ("rulings", "best_play", "worst_play", "deck_change"):
+        for k in ("rulings", "decisive_play", "best_play", "worst_play", "deck_change"):
             v = data.get(k, "")
             out[k] = v if isinstance(v, str) else json.dumps(v)
         return out

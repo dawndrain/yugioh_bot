@@ -46,10 +46,12 @@ if __name__ == "__main__":
     for deck in sorted(by):
         out += [f"### {deck}", ""] + [
             f"- ({r['res']} vs {r['opp']}) {r['deck_change']}" for r in by[deck]] + [""]
-    out += ["## Best and worst plays", ""]
+    out += ["## Decisive and worst plays", ""]
     for r in rows:
-        out += [f"- `{r['file']}`, {r['deck']} ({r['res']}): **best** "
-                f"{r.get('best_play', '')} **worst** {r.get('worst_play', '')}"]
+        key, lab = (("decisive_play", "decisive") if r.get("decisive_play")
+                    else ("best_play", "best"))  # older games asked for the best play
+        out += [f"- `{r['file']}`, {r['deck']} ({r['res']}): **{lab}** "
+                f"{r.get(key, '')} **worst** {r.get('worst_play', '')}"]
     path = args.out or os.path.join(args.dirs[0], "debriefs.md")
     with open(path, "w") as fh:
         fh.write("\n".join(out) + "\n")
