@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yu-Gi-Oh Deck Browser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday reference: a binder of decklists to flip through
+   IDEA the tournament deck registration sheet: Monster / Spell / Trap columns with counts
+   PICTURE the open sheet itself, each card a row edged in its frame colour
+   COLOUR white paper, black ink, card-frame colours (orange, green, magenta) as the only hues
+   TYPE Archivo condensed 800 for names, Archivo for text
+   LAYOUT laptop: deck list | sheet | card text; 720px: list over sheet; phone: search, short list, sheet */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#ececec);--mute:light-dark(#5d5d5d,#a3a3a3);--line:light-dark(#dcdcdc,#333);--panel:light-dark(#f4f4f2,#1c1c1c);--sel:light-dark(#141414,#ececec);--seltx:light-dark(#fff,#111);
+--normal:#d6a93a;--effect:#c9622a;--ritual:#3b6fc8;--fusion:#8b4cb6;--synchro:#9a9a9a;--xyz:#2b2b2b;--spell:#1d9a76;--trap:#b8437e;--hit:light-dark(#fff1a8,#4a4210)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:320px minmax(0,1fr);height:100%}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;height:100%;background:var(--panel)}
+.brand{padding:18px 16px 10px}
+.brand h1{margin:0;font-size:24px;line-height:1.05;font-stretch:75%;font-weight:800;letter-spacing:-.01em}
+.brand p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.search{padding:0 16px 10px}
+.search input{width:100%;height:44px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--bg);font-size:16px}
+.search input:focus{outline:2px solid var(--ink);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 12px}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 11px;font-size:13px;cursor:pointer;min-height:34px}
+.chips button[aria-pressed=true]{background:var(--sel);color:var(--seltx);border-color:var(--sel)}
+.list{overflow-y:auto;flex:1;border-top:1px solid var(--line)}
+.list h3{margin:0;padding:10px 16px 4px;font-size:13px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.list button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 16px;cursor:pointer;border-left:4px solid transparent;line-height:1.3}
+.list button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.list button[aria-current=true]{border-left-color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.list .nm{font-weight:600;font-size:15px}
+.list .sub{display:block;color:var(--mute);font-size:13px}
+.list .why{display:block;font-size:13px;color:var(--effect)}
+main{overflow-y:auto;height:100%}
+.sheet{padding:clamp(18px,3vw,36px) max(3vw,16px) 48px}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;border-bottom:3px solid var(--ink);padding-bottom:14px}
+.head h2{margin:0;font-size:clamp(30px,4vw,46px);line-height:1.05;font-stretch:75%;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+.head .src{margin:6px 0 0;color:var(--mute);font-size:14px}
+.head .src a{color:inherit}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{height:44px;padding:0 14px;border:1px solid var(--ink);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}
+.tools button:active{background:var(--sel);color:var(--seltx)}
+.tally{display:flex;flex-wrap:wrap;gap:6px 22px;margin:14px 0 4px;font-size:15px}
+.tally b{font-size:22px;font-stretch:80%;margin-right:4px}
+.tally span{white-space:nowrap}
+.rec{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute)}
+.rec b{color:var(--ink);font-variant-numeric:tabular-nums}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;margin-top:22px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.col h4{margin:0 0 6px;font-size:15px;font-weight:800;font-stretch:80%;display:flex;justify-content:space-between;border-bottom:1px solid var(--ink);padding-bottom:4px}
+.col h4 span{font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:baseline;width:100%;text-align:left;border:0;border-left:5px solid var(--c);background:none;padding:6px 6px 6px 8px;margin:0 0 3px;cursor:pointer;border-radius:2px}
+.row:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.row[aria-pressed=true]{background:color-mix(in srgb,var(--c) 24%,transparent)}
+.row.hit{background:var(--hit)}
+.row .n{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.row .t{font-weight:600;font-size:15px;line-height:1.25}
+.row .m{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.extra{margin-top:22px}
+.extra .cols{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 22px}
+.empty{color:var(--mute);font-size:14px;padding:4px 0}
+.card{position:sticky;top:16px;border:1px solid var(--line);border-top:8px solid var(--c,var(--ink));border-radius:6px;padding:14px 16px;background:var(--panel)}
+.card h5{margin:0;font-size:22px;line-height:1.1;font-stretch:80%;font-weight:800}
+.card .m{color:var(--mute);font-size:14px;margin:4px 0 10px}
+.card p{margin:0;font-size:15px;white-space:pre-wrap}
+.card .also{margin-top:12px;font-size:13px;color:var(--mute)}
+.card .also button{border:0;background:none;padding:0;text-decoration:underline;cursor:pointer;color:inherit;font-size:13px}
+.loading{padding:40px;color:var(--mute)}
+@media(max-width:1180px){.body{grid-template-columns:minmax(0,1fr)}.card{position:static;order:-1}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);height:auto}aside{height:auto;border-right:0;border-bottom:1px solid var(--line)}.list{max-height:38vh}main{height:auto;overflow:visible}html,body{height:auto}}
+@media(max-width:640px){.cols{grid-template-columns:minmax(0,1fr)}.extra .cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><h1>Deck browser</h1><p id="count">Loading decklists…</p></div>
+    <div class="search"><input id="q" type="search" placeholder="Deck or card name, e.g. Last Will" aria-label="Search decks or cards" autocomplete="off"></div>
+    <div class="chips" id="chips"></div>
+    <nav class="list" id="list" aria-label="Decks"></nav>
+  </aside>
+  <main id="main"><div class="loading" id="loading">Loading decklists…</div></main>
+</div>
+<script>
+{
+const S = {data: null, group: "All", q: "", key: null, card: null};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const GROUPS = ["Goat tournaments", "Kuhb Games", "Other formats", "Yugi-Kaiba"];
+const colour = c => c.k === "s" ? "var(--spell)" : c.k === "t" ? "var(--trap)" : `var(--${c.s || "effect"})`;
+const meta = c => {
+  if (c.k === "m") return [c.s === "xyz" ? `Rank ${c.l}` : `Lv ${c.l}`, c.at, c.r, `${c.a ?? "?"}/${c.d ?? "?"}`].filter(Boolean).join(" · ");
+  const kind = c.k === "s" ? "Spell" : "Trap";
+  return c.s ? `${c.s[0].toUpperCase() + c.s.slice(1)} ${kind}` : `Normal ${kind}`;
+};
+const hashKey = k => k.replace(/_/g, "-");
+const total = arr => arr.reduce((a, [, n]) => a + n, 0);
+
+function matches(d) {
+  if (S.group !== "All" && d.group !== S.group) return null;
+  const q = S.q.trim().toLowerCase();
+  if (!q) return "";
+  if ((d.label + " " + d.tag + " " + d.src).toLowerCase().includes(q) || d.key.includes(q)) return "";
+  const hit = d.main.concat(d.extra).find(([c]) => S.data.cards[c].n.toLowerCase().includes(q));
+  return hit ? S.data.cards[hit[0]].n : null;
+}
+
+function renderList() {
+  const shown = [];
+  const html = GROUPS.map(g => {
+    const rows = S.data.decks.filter(d => d.group === g).map(d => [d, matches(d)]).filter(([, m]) => m !== null);
+    if (!rows.length) return "";
+    shown.push(...rows);
+    return `<h3>${esc(g)} (${rows.length})</h3>` + rows.map(([d, m]) =>
+      `<button data-k="${esc(d.key)}" aria-current="${d.key === S.key}"><span class="nm">${esc(d.name)}</span><span class="sub">${esc(d.tag)}</span>` +
+      (m ? `<span class="why">plays ${esc(m)}</span>` : "") + `</button>`).join("");
+  }).join("");
+  $("list").innerHTML = html || `<p class="empty" style="padding:12px 16px">No deck or card matches “${esc(S.q)}”.</p>`;
+  $("count").textContent = `${shown.length} of ${S.data.decks.length} decks · ${Object.keys(S.data.cards).length} different cards`;
+}
+
+function renderChips() {
+  const n = g => g === "All" ? S.data.decks.length : S.data.decks.filter(d => d.group === g).length;
+  $("chips").innerHTML = ["All", ...GROUPS].map(g => `<button data-g="${esc(g)}" aria-pressed="${g === S.group}">${esc(g)} ${n(g)}</button>`).join("");
+}
+
+function rows(list, q) {
+  return list.map(([c, n]) => {
+    const k = S.data.cards[c];
+    const hit = q && k.n.toLowerCase().includes(q);
+    return `<button class="row${hit ? " hit" : ""}" style="--c:${colour(k)}" data-c="${c}" aria-pressed="${c === S.card}"><span class="n">${n}</span><span class="t">${esc(k.n)}<span class="m">${esc(meta(k))}</span></span></button>`;
+  }).join("");
+}
+
+function renderCard(d) {
+  const c = S.card && S.data.cards[S.card];
+  if (!c) return `<div class="card"><h5>Card text</h5><p class="m">Choose a card in the list to read it here.</p></div>`;
+  const others = S.data.decks.filter(x => x.key !== d.key && x.main.concat(x.extra).some(([k]) => k === S.card));
+  return `<div class="card" style="--c:${colour(c)}"><h5>${esc(c.n)}</h5><div class="m">${esc(meta(c))}</div><p>${esc(c.x)}</p>` +
+    `<div class="also">${others.length ? `Also in ${others.length} other deck${others.length > 1 ? "s" : ""}: ` + others.slice(0, 12).map(o => `<button data-k="${esc(o.key)}">${esc(o.name)}</button>`).join(", ") + (others.length > 12 ? ", …" : "") : "In no other deck here."}</div></div>`;
+}
+
+function renderDeck() {
+  const d = S.data.decks.find(x => x.key === S.key) || S.data.decks[0];
+  S.key = d.key;
+  const q = S.q.trim().toLowerCase();
+  const by = k => d.main.filter(([c]) => S.data.cards[c].k === k);
+  const [m, s, t] = ["m", "s", "t"].map(by);
+  const col = (title, list) => `<div class="col"><h4>${title}<span>${total(list)}</span></h4>${list.length ? rows(list, q) : `<p class="empty">None</p>`}</div>`;
+  const rec = d.rec.length ? `<ul class="rec">${d.rec.map(([lab, w, l, dr]) => `<li>${esc(lab)}: <b>${w}–${l}${dr ? `–${dr}` : ""}</b></li>`).join("")}</ul>` : "";
+  $("main").innerHTML = `<article class="sheet">
+    <div class="head"><div><h2>${esc(d.name)}</h2><p class="src">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.src)}</a>` : esc(d.src)} · <code>${esc(d.key)}</code></p></div>
+    <div class="tools"><button id="copy">Copy .ydk</button></div></div>
+    <div class="tally"><span><b>${total(d.main)}</b>main</span><span><b>${total(m)}</b>monsters</span><span><b>${total(s)}</b>spells</span><span><b>${total(t)}</b>traps</span><span><b>${total(d.extra)}</b>extra</span></div>
+    ${rec}
+    <div class="body"><div>
+      <div class="cols">${col("Monsters", m)}${col("Spells", s)}${col("Traps", t)}</div>
+      <div class="extra"><div class="col"><h4>Extra Deck<span>${total(d.extra)}</span></h4></div>${d.extra.length ? `<div class="cols">${rows(d.extra, q)}</div>` : `<p class="empty">None</p>`}</div>
+    </div>${renderCard(d)}</div></article>`;
+  document.querySelectorAll(".list button[data-k]").forEach(b => b.setAttribute("aria-current", b.dataset.k === d.key));
+}
+
+function pick(key, push) {
+  S.key = key; S.card = null;
+  renderDeck();
+  if (push) history.replaceState(null, "", "#" + hashKey(key));
+  $("main").scrollTop = 0;
+  if (window.innerWidth <= 900) $("main").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function fromHash() {
+  const h = location.hash.slice(1);
+  const d = h && S.data.decks.find(x => hashKey(x.key) === h);
+  return d ? d.key : null;
+}
+
+$("q").addEventListener("input", e => { S.q = e.target.value; renderList(); if (S.data) renderDeck(); });
+$("chips").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (!b) return; S.group = b.dataset.g; renderChips(); renderList(); });
+$("list").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (b) pick(b.dataset.k, true); });
+$("main").addEventListener("click", e => {
+  const r = e.target.closest("button.row");
+  if (r) { S.card = r.dataset.c; renderDeck(); return; }
+  const k = e.target.closest(".also button[data-k]");
+  if (k) { const c = S.card; pick(k.dataset.k, true); S.card = c; renderDeck(); return; }
+  if (e.target.id === "copy") {
+    const d = S.data.decks.find(x => x.key === S.key);
+    navigator.clipboard.writeText(d.ydk).then(() => { e.target.textContent = "Copied"; setTimeout(() => { const b = $("copy"); if (b) b.textContent = "Copy .ydk"; }, 1500); }, () => { e.target.textContent = "Copy failed"; });
+  }
+});
+window.addEventListener("hashchange", () => { const k = fromHash(); if (k && k !== S.key) pick(k, false); });
+
+fetch("decks.json").then(async r => {
+  const reader = r.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const {done, value} = await reader.read(); if (done) break; chunks.push(value); got += value.length; $("loading").textContent = `Loading decklists… ${(got / 1024).toFixed(0)} KB`; }
+  const blob = new Blob(chunks); return JSON.parse(await blob.text());
+}).then(data => {
+  S.data = data;
+  S.data.decks.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.name.localeCompare(b.name));
+  S.key = fromHash() || (S.data.decks.find(d => d.key === "swag") || S.data.decks[0]).key;
+  renderChips(); renderList(); renderDeck();
+}).catch(err => { $("loading").textContent = "Could not load decks.json: " + err; });
+}
+</script>
+</body>
+</html>
