@@ -479,8 +479,20 @@ class ClaudeAgent:
             xm, xo = field_extras(duel, me), field_extras(duel, opp)
         except Exception:
             xm, xo = (), ()
+        phase = PHASES.get(duel.phase, 'phase ' + hex(duel.phase))
+        if duel.phase == 0x08 and isinstance(request, M.SelectChain):
+            # the core reports the whole battle as one phase; the chain
+            # window's timing says which step (a pilot once passed on
+            # Injection Fairy Lily believing the Damage Step was still ahead)
+            t = request.hint_timing[0] | request.hint_timing[1]
+            if t & 0x4000:
+                phase = "Battle Phase, Damage Step (damage calculation)"
+            elif t & 0x2000:
+                phase = "Battle Phase, Damage Step (before damage calculation)"
+            elif t & 0x1000:
+                phase = "Battle Phase, attack declared"
         lines = [
-            f"Turn {duel.turn}, {PHASES.get(duel.phase, 'phase ' + hex(duel.phase))}, "
+            f"Turn {duel.turn}, {phase}, "
             f"{turn_owner}. You went {went}.",
             f"LP: you {mine.lp}, opponent {theirs.lp}.",
             f"Your hand ({len(mine.hand)}): "
