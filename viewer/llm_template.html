@@ -503,6 +503,14 @@ function renderPanel(s){
   if (s.player == null) {
     p.appendChild(el("h2", null, "Game over"));
     p.appendChild(el("div","sub", `${d.winner===2||d.winner==null?"Draw":"<b>"+esc(d.players[d.winner])+"</b> wins"} · ${d.turns} turns · LP ${fmt(d.lp[0])} – ${fmt(d.lp[1])}`));
+    (d.debrief || []).forEach((b, i) => {
+      if (!b) return;
+      p.appendChild(el("div","seclabel", `<span class="badge p${i}">P${i+1}</span>${esc(d.players[i].split(" · ")[0])}: post-game review`));
+      if (b.error) { p.appendChild(el("div","err", "review failed: " + esc(b.error))); return; }
+      [["rulings","Rulings that surprised it"],["best_play","Best play"],["worst_play","Worst play"],["deck_change","Deck change"]].forEach(([k, lab]) => {
+        if (b[k]) p.appendChild(el("div","why", `<b>${lab}:</b> ${esc(b[k])}`));
+      });
+    });
   } else {
     p.appendChild(el("h2", null, `<span class="badge p${s.player}">P${s.player+1}</span>${esc(d.players[s.player].split(" · ")[0])}`));
     const u = s.llm && s.llm.usage || {};

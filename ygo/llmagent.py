@@ -686,7 +686,7 @@ class ClaudeAgent:
                      if getattr(b, "type", "") == "text"), "")
         return json.loads(text), use
 
-    def _ask_cli(self, system, user):
+    def _ask_cli(self, system, user, raw=False):
         if self._system_file is None:
             fd, self._system_file = tempfile.mkstemp(prefix="ygo_sys_",
                                                      suffix=".txt")
@@ -721,6 +721,8 @@ class ClaudeAgent:
         if res.get("is_error"):
             raise _CallError(f"claude error: {str(res.get('result'))[:300]}",
                              use)
+        if raw:
+            return res.get("result") or "", use
         data = res.get("structured_output")
         if data is None:
             try:
@@ -782,7 +784,7 @@ class ClaudeAgent:
         env.setdefault("CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL", "5m")
         return env
 
-    def _ask_chat(self, system, user):
+    def _ask_chat(self, system, user, raw=False):
         import queue
         if self._proc is None or self._proc.poll() is not None:
             self._kill_proc()
@@ -824,6 +826,8 @@ class ClaudeAgent:
             self._kill_proc()
             raise _CallError(f"claude error: {str(res.get('result'))[:300]}",
                              use)
+        if raw:
+            return res.get("result") or "", use
         try:
             return parse_reply(res.get("result") or ""), use
         except ValueError as e:
@@ -955,6 +959,68 @@ class ClaudeAgent:
                   f"${use_total.get('cost_usd', 0):.4f})", flush=True)
         return options[choice]
 
+
+    DEBRIEF = (
+        "Before you go, a short post-game review. Answer with only a JSON "
+        "object with these keys (plain strings; empty if nothing to say):\n"
+        '"rulings": card interactions or rules that resolved differently '
+        "from what you expected, or that you were unsure about. Name the "
+        "cards and say what happened.\n"
+        '"best_play": the best play of the game, by either player, and why.\n'
+        '"worst_play": the worst play or biggest mistake of the game, by '
+        "either player (your own included), and why.\n"
+        '"deck_change": one change you would make to your decklist (a card '
+        'out, a card in) and why, or "none".')
+
+    def debrief(self, duel, me):
+        """After the game: ask the pilot what surprised it, the best and
+        worst plays, and a deck change. In chat mode it has the whole game
+        in its context; otherwise it gets only its note and the end of the
+        log. Returns a dict (keys as in DEBRIEF, plus usage), or None for a
+        pilot that never made a decision."""
+        if self._narrator is None or self._system is None:
+            return None
+        if self._glog is not None:
+            self.log.extend(_youify(t) for t in self._glog.feed(duel.events))
+        chat = self.memory == "chat" and self.backend == "cli" \
+            and self._proc is not None and self._proc.poll() is None
+        tail = self.log[self._log_seen:] if chat else self.log[-60:]
+        w = duel.winner
+        res = ("you won" if w == me else "you lost" if w in (0, 1)
+               else "it was a draw")
+        try:
+            p = snapshot(duel)
+            lp = f" Final LP: you {p[me].lp}, opponent {p[1 - me].lp}."
+        except Exception:
+            lp = ""
+        user = f"The duel is over: {res} on turn {duel.turn}.{lp}\n"
+        if tail:
+            user += "Game log " + ("since your last decision" if chat
+                                   else "(the end of the game)") \
+                + ":\n  " + "\n  ".join(tail) + "\n"
+        if not chat and self.note:
+            user += f"Your private note from the game: {self.note}\n"
+        user += "\n" + self.DEBRIEF
+        try:
+            if chat:
+                text, use = self._ask_chat(self._system, user, raw=True)
+            elif self.backend == "cli":
+                text, use = self._ask_cli(self._system, user, raw=True)
+            else:
+                return None  # the API path forces the move schema
+        except Exception as e:
+            return dict(error=f"{type(e).__name__}: {e}"[:300])
+        self._count(use)
+        out = dict(usage=use, raw=text[:4000])
+        m = re.search(r"\{.*\}", text or "", re.S)
+        try:
+            data = json.loads(m.group(0)) if m else {}
+        except ValueError:
+            data = {}
+        for k in ("rulings", "best_play", "worst_play", "deck_change"):
+            v = data.get(k, "")
+            out[k] = v if isinstance(v, str) else json.dumps(v)
+        return out
 
 class _CallError(RuntimeError):
     def __init__(self, msg, use):

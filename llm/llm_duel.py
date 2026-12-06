@@ -125,13 +125,13 @@ def play(args, core=None, log=print):
             usage=[dict(a.usage) for a in agents],
             secs=round(time.time() - t_game, 1), steps=steps, cards=cards)
 
-    def save():
+    def save(rec=None):
         if not args.out:
             return
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
         tmp = args.out + ".tmp"
         with open(tmp, "w") as f:
-            json.dump(record(), f)
+            json.dump(rec or record(), f)
         os.replace(tmp, args.out)
 
     def board_now():
@@ -201,8 +201,20 @@ def play(args, core=None, log=print):
                       heur=[0, 0], chosen=None, ms=0, llm=None,
                       analysis=None))
     duel.finished = True
+    debriefs = [None, None]
+    if not getattr(args, "no_debrief", False):
+        for i, a in enumerate(agents):
+            try:
+                debriefs[i] = a.debrief(duel, i)
+            except Exception as e:
+                debriefs[i] = dict(error=f"{type(e).__name__}: {e}"[:300])
+            d = debriefs[i] or {}
+            for k in ("rulings", "best_play", "worst_play", "deck_change"):
+                if d.get(k):
+                    log(f"[{names[i]} debrief] {k}: {d[k]}")
     out = record()
-    save()
+    out["debrief"] = debriefs
+    save(out)
     for a in agents:
         a.close()
     duel.close()
@@ -229,6 +241,9 @@ def main():
     ap.add_argument("--stack0", default=None, help="comma-separated card "
                     "names seat 0 is guaranteed to open with")
     ap.add_argument("--stack1", default=None)
+    ap.add_argument("--no-debrief", action="store_true", help="skip the "
+                    "post-game review (rulings surprises, best and worst "
+                    "play, a deck change) each pilot writes")
     ap.add_argument("--no-notes", action="store_true",
                     help="do not show decks/notes/<deck>.txt to the pilots")
     ap.add_argument("--out", required=True)
