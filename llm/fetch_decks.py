@@ -24,6 +24,14 @@ IDS = {
     "yk_soul_control": 38208, "yk_stall_mill": 5990, "yk_vanilla_beat": 2402,
     "yk_stall_burn": 6007, "yk_umi_beat": 5994, "yk_exodia": 77084,
     "yk_dragon_turbo": 2743, "yk_last_will": 5956,
+    "chaos_control": 87358, "chaos_recruiter": 88425, "earth_last_will":
+    40433, "goat_exodia": 65420, "reasoning_gate": 69677, "stein_gate":
+    84894, "cat_otk": 67362, "relinquished": 88980, "goat_zombie": 70912,
+    "flip_warrior": 55462, "drain_burn": 55433, "gravekeeper": 58814,
+    "goat_monarch": 89718, "stein_otk": 46040, "empty_jar": 68898,
+    "cat_control": 25703, "x_saber": 26077, "six_samurai": 26873, "agent":
+    35168, "dino_rabbit": 30493, "wind_up": 35090, "inzektor": 2758,
+    "chaos_dragon": 35025, "dragon_ruler": 37314,
 }
 
 if __name__ == "__main__":

@@ -2,3 +2,5 @@
   face-down (Book of Moon, Tsukuyomi), Snatch Steal is destroyed but the
   monster STAYS with the player who had taken it, permanently, and the
   life point gain stops. Flipping it does not return it to its owner.
+
+Last Will (Goat format version): it only counts a monster sent from your field to your Graveyard AFTER Last Will resolves, and the summon is offered once, at that moment (take it or lose it). Activate it first, then lose or Tribute the monster. If the monster dies in battle the summoned monster arrives in the Battle Phase and can attack.

@@ -158,10 +158,13 @@ def main():
     ap.add_argument("--seed0", type=int, default=10000)
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--outdir", required=True)
+    ap.add_argument("--only", help="play only pairings that include this deck")
     args = ap.parse_args()
     decks = args.decks.split(",")
     os.makedirs(args.outdir, exist_ok=True)
     jobs = schedule(decks, args.spec, args.games, args.seed0, args.outdir)
+    if args.only:
+        jobs = [j for j in jobs if args.only in (j["deck0"], j["deck1"])]
     results = []
     with ProcessPoolExecutor(args.jobs) as ex:
         for f in as_completed([ex.submit(one_game, j) for j in jobs]):
