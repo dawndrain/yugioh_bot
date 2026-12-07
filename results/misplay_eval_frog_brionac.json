@@ -1,0 +1,92 @@
+[
+ {
+  "id": "frog_brionac_over_goyo",
+  "spec": "fable:high",
+  "rep": 1,
+  "failed": false,
+  "rulings": false,
+  "chosen": [
+   "Activate: Brain Control",
+   "Enter Battle Phase",
+   "Attack with Number 17: Leviathan Dragon (direct)",
+   "Main Phase 2",
+   "Summon: Des Frog",
+   "Select: Number 17: Leviathan Dragon (your, monster zone 3)",
+   "Reposition: Fishborg Blaster",
+   "Special Summon: Goyo Guardian",
+   "Attack Position",
+   "Pass (no chain)",
+   "End turn"
+  ],
+  "why": [
+   "Take Leviathan Dragon to swing directly for 2500, then tribute it in Main Phase 2 for Des Frog so it never returns to the opponent.",
+   "Swing directly with the stolen Leviathan Dragon (it still has material) before tributing it in Main Phase 2.",
+   "Direct attack for 2500 with the borrowed Leviathan Dragon."
+  ],
+  "calls": 11,
+  "output": 5211,
+  "thinking": 3465,
+  "cost": 0.465,
+  "errors": 0
+ },
+ {
+  "id": "frog_brionac_over_goyo",
+  "spec": "fable:high",
+  "rep": 0,
+  "failed": false,
+  "rulings": false,
+  "chosen": [
+   "Activate: Brain Control",
+   "Enter Battle Phase",
+   "Attack with Number 17: Leviathan Dragon (direct)",
+   "Main Phase 2",
+   "Summon: Des Frog",
+   "Select: Number 17: Leviathan Dragon (your, monster zone 3)",
+   "Reposition: Fishborg Blaster",
+   "Special Summon: Goyo Guardian",
+   "Attack Position",
+   "Pass (no chain)",
+   "End turn"
+  ],
+  "why": [
+   "Stealing Leviathan lets me hit directly for 2500 and then tribute it away for Des Frog, so it never goes back to the opponent.",
+   "Go to battle so the stolen Leviathan can attack directly for 2500 before I tribute it in Main Phase 2.",
+   "Leviathan still has its material, so it can attack directly for 2500 into an empty field."
+  ],
+  "calls": 11,
+  "output": 8213,
+  "thinking": 6409,
+  "cost": 0.617,
+  "errors": 0
+ },
+ {
+  "id": "frog_brionac_over_goyo",
+  "spec": "fable:high",
+  "rep": 2,
+  "failed": false,
+  "rulings": false,
+  "chosen": [
+   "Activate: Brain Control",
+   "Enter Battle Phase",
+   "Attack with Number 17: Leviathan Dragon (direct)",
+   "Main Phase 2",
+   "Summon: Des Frog",
+   "Select: Number 17: Leviathan Dragon (your, monster zone 3)",
+   "Reposition: Fishborg Blaster",
+   "Special Summon: Goyo Guardian",
+   "Attack Position",
+   "Pass (no chain)",
+   "End turn"
+  ],
+  "why": [
+   "Take Leviathan Dragon with Brain Control so I can attack directly with it for 2500, then tribute it for Des Frog in Main Phase 2 so it never goes back.",
+   "Attack directly with the stolen Leviathan Dragon (keeping its material so it can attack directly) before tributing it in Main Phase 2.",
+   "Their field is empty, so the stolen Leviathan Dragon hits directly for 2500 and any battle trap only costs them their own monster."
+  ],
+  "calls": 11,
+  "output": 9446,
+  "thinking": 7523,
+  "cost": 0.682,
+  "errors": 0
+ }
+]
