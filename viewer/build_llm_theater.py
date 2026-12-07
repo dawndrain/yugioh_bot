@@ -3,7 +3,7 @@
   .venv/bin/python viewer/build_llm_theater.py [--max 60]
 
 Order: the Fable cross-format games, the later-format challengers against
-Chaos Turbo, Yugi-Kaiba games, single games, other tournament games (Fable
+Chaos Turbo, the Goat round robin (Haiku, with the Kuhb Games decks), Yugi-Kaiba games, single games, other tournament games (Fable
 first), then the prompt experiments. Unfinished recordings are skipped.
 """
 import argparse
@@ -25,7 +25,8 @@ if __name__ == "__main__":
                     "(for publishing many games) into this directory")
     args = ap.parse_args()
     groups = ["replays/llm/t2_fable*/*_s*.json", "replays/llm/t3_frogfix_fable*/*_s*.json",
-              "replays/llm/t4_challengers*/*_s*.json", "replays/llm/effort/*.json",
+              "replays/llm/t4_challengers*/*_s*.json", "replays/llm/t4_goat_haiku_low/*_s*.json",
+              "replays/llm/effort/*.json",
               "replays/llm/yk/*.json", "replays/llm/*.json",
               "replays/llm/t1_fable*/*_s*.json", "replays/llm/t*_haiku*/*_s*.json",
               "replays/llm/exp_*/s*.json"]
@@ -34,6 +35,8 @@ if __name__ == "__main__":
         got = sorted(glob.glob(os.path.join(ROOT, g)), key=os.path.getmtime,
                      reverse=True)
         for f in got:
+            if f in files:
+                continue
             try:
                 with open(f) as fh:
                     if json.load(fh).get("finished"):
