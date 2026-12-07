@@ -199,11 +199,20 @@ LLM_TIMINGS = (0x40 | 0x80 | 0x100 | 0x1000 | 0x20 | 0x4      # as the search
                | 0x8 | 0x10           # start and end of the Battle Phase
                | 0x2000 | 0x4000)     # Damage Step, damage calculation
 
+# Cards that can only be activated in a window none of those timings mark:
+# the window opens when one of them is offered, and only then. Drop Off
+# activates when the opponent draws for their normal draw; that window
+# carries the DRAW and TO-HAND timings (0x210000), which would otherwise
+# put a question to every pilot at every draw.
+OWN_WINDOW = {55773067}  # Drop Off
+
 
 def chain_window_open(request, duel):
     if request.forced or not request.chains:
         return True
     if (request.hint_timing[0] | request.hint_timing[1]) & LLM_TIMINGS:
+        return True
+    if any(c.code in OWN_WINDOW for c in request.chains):
         return True
     try:
         return bool(current_chain(duel))
