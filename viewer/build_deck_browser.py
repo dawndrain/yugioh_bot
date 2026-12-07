@@ -32,6 +32,8 @@ RUNS = {  # recorded round robins whose results go on each deck's page
     "t3_frogfix_haiku_low": "Haiku, Frog rerun",
     "t4_goat_haiku_low": "Haiku, Goat field",
     "t4_challengers_haiku_low": "Haiku, vs Chaos Turbo",
+    "t3_frogfix_fable_high": "Fable, high effort, Frog rerun",
+    "t4_challengers_fable_high": "Fable, high effort, vs Chaos Turbo",
 }
 RACES = {1: "Warrior", 2: "Spellcaster", 4: "Fairy", 8: "Fiend", 0x10: "Zombie",
          0x20: "Machine", 0x40: "Aqua", 0x80: "Pyro", 0x100: "Rock",
