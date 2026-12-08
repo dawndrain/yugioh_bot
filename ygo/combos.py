@@ -34,6 +34,8 @@ class Step:
     picks: list = field(default_factory=list)   # names chosen in the step
     via: str | None = None   # Fusion/Ritual: the spell that does it
     optional: bool = False   # "(if ...)", "skip if", "optional": skipped if unavailable
+    trigger: bool = False    # "X trigger → ...": begun only from a chain window
+    alts: list = field(default_factory=list)  # "Havnis, Merrli or Scheiren was milled": any of them
 
 
 @dataclass
@@ -123,13 +125,24 @@ def parse_step(text, names, aliases=None):
     head_names = _names_in(bare(head), names, aliases) or _names_in(head, names, aliases)
     card = head_names[0] if head_names else None
     picks = head_names[1:] + _names_in(bare(tail), names, aliases)
+    # a trigger step ("Kitkallos trigger (Special Summoned) → ...", "Branch
+    # (Havnis, Merrli or Scheiren was milled) → A's trigger → ..."): it can
+    # only begin where the engine offers the trigger, never from the menu
+    segs = body.split("→")
+    trigger = verb == "any" and bool(re.search(
+        r"\btrigger", " ".join(segs[:2]), re.I)) and not re.search(
+        r"\b(CL ?\d|chain link|in one chain|fire together|chain both)", body, re.I)
+    alts = []
+    if trigger and len(head_names) > 1 and re.search(r"\bor\b", head, re.I):
+        alts, card = head_names, head_names[0]
+        picks = _names_in(bare(tail), names, aliases)
     via = None
     if verb in ("fusion", "ritual"):
         m = re.search(r"\((?:via|with|using)\s+([^)]*)\)", head, re.I)
         vn = _names_in(m.group(1), names, aliases) if m else []
         via = vn[0] if vn else None
     return Step(text=body, verb=verb, card=card, picks=picks, via=via,
-                optional=optional)
+                optional=optional, trigger=trigger, alts=alts)
 
 
 def parse_file(path, names):
@@ -256,6 +269,8 @@ class LineRunner:
         self.deferred = False
         self._chained = False
         self.auto = 0         # prompts answered without a model call
+        self.used = []        # cards whose trigger a step began (once per turn)
+        self.owed = None      # a step to chain under the one just begun
 
     @property
     def done(self):
@@ -269,9 +284,33 @@ class LineRunner:
         return [n.lower().strip() for n in re.findall(r"(?:Select|Unselect|Activate|Chain|Resolve|Summon|Special Summon|Set monster|Set spell/trap|Declare):\s*([^(,]+?)(?:\s*\(|,|$)", label)] + \
             [n.lower().strip() for n in re.findall(r",\s*([^(,]+?)\s*\((?:your|opp)", label)]
 
+    def trigger_cards(self, k):
+        """The cards whose trigger begins trigger step k: the ones it names
+        ("Havnis, Merrli or Scheiren"), or for "that monster's trigger" the
+        cards the step before it names, less those whose trigger the line
+        has already used."""
+        s = self.line.steps[k]
+        if s.alts:
+            got = list(s.alts)
+        elif s.card:
+            return [s.card]
+        elif k:
+            got = _names_in(self.line.steps[k - 1].text, self.line.names, self.line.aliases)
+        else:
+            got = []
+        return [n for n in got if n not in self.used]
+
     def _start_step(self, k, options, labels):
         """Index of the option that begins step k, or None."""
         s = self.line.steps[k]
+        if s.trigger:
+            ok = self.trigger_cards(k)
+            hits = [j for j, lab in enumerate(labels)
+                    if lab.startswith(("Chain:", "Resolve:"))
+                    and self._label_names(lab)[:1] and self._label_names(lab)[0] in ok]
+            if s.alts or not s.card:  # the order the step names them in
+                hits.sort(key=lambda j: ok.index(self._label_names(labels[j])[0]))
+            return hits[0] if hits else None
         want = s.via if s.verb in ("fusion", "ritual") and s.via else s.card
         if s.verb == "pendulum":
             j = next((j for j, lab in enumerate(labels) if lab.startswith("Pendulum Summon")), None)
@@ -316,20 +355,49 @@ class LineRunner:
             chain_links > 0 if chain_links is not None else self._chained)
         self._chained = False
         if top:
+            if self.owed is not None and isinstance(request, M.SelectChain):
+                # chain the step held back so that it is the last link
+                k, self.owed = self.owed, None
+                j = self._start_step(k, options, labels)
+                if j is not None:
+                    self._chained = True
+                    self.auto += 1
+                    return j
             # the next step starts here (a chain window or the main menu);
             # optional steps that are not on offer are skipped
             nxt = self.i + 1
             k = nxt
             while k < len(steps):
                 j = self._start_step(k, options, labels)
-                if j is not None and building and not re.search(
+                # mid-chain, start a step only if the line says to chain it;
+                # a trigger is always taken in the window that offers it
+                # (passing it loses it)
+                if j is not None and building and not steps[k].trigger and not re.search(
                         r"\bchain|\bCL ?\d|in response|respond", steps[k].text, re.I):
                     j = None
+                if j is not None and isinstance(request, M.SelectChain) and re.search(
+                        r"last (chain )?link|as the last|above any", steps[k].text, re.I):
+                    # "chain it as the LAST link": a later trigger step
+                    # offered in this same window goes on first
+                    k2 = k + 1
+                    while k2 < len(steps):
+                        j2 = self._start_step(k2, options, labels) if steps[k2].trigger else None
+                        if j2 is not None:
+                            self.owed, k, j = k, k2, j2
+                            break
+                        if not steps[k2].optional:
+                            break
+                        k2 += 1
                 if j is not None:
                     self._chained = labels[j].startswith("Chain")
                     self.i, self.pending = k, list(steps[k].picks)
                     if labels[j].startswith("Pendulum Summon") and steps[k].card:
                         self.pending.insert(0, steps[k].card)  # the monster(s) to summon
+                    if steps[k].trigger:
+                        got = self._label_names(labels[j])[:1]
+                        self.used += got
+                        if steps[k].alts or not steps[k].card:
+                            self.pending += got  # "using A (GY)": the card itself
                     self.auto += 1
                     return j
                 if not steps[k].optional:
@@ -414,8 +482,12 @@ class LineRunner:
             # an optional trigger asked as yes/no: it may begin the next step
             k = self.i + 1
             while who and k < len(steps):
-                if steps[k].card == who:
+                if steps[k].card == who or (steps[k].trigger and who in self.trigger_cards(k)):
                     self.i, self.pending = k, list(steps[k].picks)
+                    if steps[k].trigger:
+                        self.used.append(who)
+                        if steps[k].alts or not steps[k].card:
+                            self.pending.append(who)
                     break
                 if not steps[k].optional:
                     break

@@ -47,7 +47,7 @@ confidence: high. Every step is deterministic and the scripts were checked: Inst
 == Line: Scheiren + Kelbek (Ishizu mass mill into Kitkallos/Rulkallos)
 start: Tearlaments Scheiren + Kelbek the Ancient Vanguard in hand (any other monster works as the pitch, but Kelbek adds a mill 5); Normal Summon unused.
 ends: Tearlaments Rulkallos (face-up ATK) + Tearlaments Reinoheart (face-up), plus Abyss Dweller if a Level 4 is Normal Summoned. GY of 13+ cards (Mudora/Keldo there give quick shuffles). Opponent has been milled 5. Needs one fusion trigger among the first 8 mills (about 85%).
-1. Activate Tearlaments Scheiren (hand) → Special Summon Scheiren (face-up ATK); send Kelbek the Ancient Vanguard from hand to GY; then send top 3 of Deck to GY.
+1. Activate Tearlaments Scheiren (hand) → Special Summon it (face-up ATK); send Kelbek the Ancient Vanguard from hand to GY; then send top 3 of Deck to GY.
 2. Kelbek trigger (sent from hand to GY) → each player sends top 5 of their Deck to GY. Chain it as the LAST link, above any Tearlaments triggers from the mill 3, so it resolves first and your fusions see the bigger GY.
 3. Branch (a Tearlaments Havnis, Merrli or another Scheiren was milled; call it monster A) → A's trigger → Fusion Summon Tearlaments Kitkallos using A (GY) + Tearlaments Scheiren (field). Both go on the bottom of the Deck. Kitkallos face-up ATK.
 4. Kitkallos trigger (Special Summoned) → take Tearlaments Reinoheart from Deck → add to hand (if Reinoheart is already in hand, add Tearlaments Merrli instead and SS it in step 5 for a mill 3).

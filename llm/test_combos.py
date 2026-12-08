@@ -21,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ygo import messages as M  # noqa: E402
-from ygo.combos import LineRunner, deck_lines  # noqa: E402
+from ygo.combos import LineRunner, _names_in, deck_lines  # noqa: E402
 from ygo.describe import describe  # noqa: E402
 from ygo.duel import Duel  # noqa: E402
 from ygo.llmagent import _CleanDB, llm_options  # noqa: E402
@@ -68,7 +68,19 @@ class Piloted:
                 self.deferred += 1
                 ok = [j for j, lab in enumerate(labels)
                       if not lab.startswith(("Done", "Pass", "Cancel"))] or [0]
-                j = next((j for j in ok if "(opp" in labels[j]), ok[0])  # targets: theirs
+                # as a pilot reading the step would: a card the step names
+                # (in the order it names them), not one whose trigger the
+                # line already used; else a target of theirs
+                step = self.runner.line.steps[self.runner.i]
+                named = [n for n in _names_in(step.text, self.runner.line.names,
+                                              self.runner.line.aliases)
+                         if n not in self.runner.used
+                         and n not in (step.card, step.via)]  # not the card acting
+                mine = [(named.index(g[0]), j) for j in ok
+                        for g in [self.runner._label_names(labels[j])[:1]]
+                        if g and g[0] in named and "(opp" not in labels[j]]
+                j = min(mine)[1] if mine else \
+                    next((j for j in ok if "(opp" in labels[j]), ok[0])
                 if self.verbose:
                     print(f"   [{self.runner.i + 1}] (open choice) {labels[j]}")
                 return opts[j]
