@@ -189,6 +189,7 @@ OUTPUT_SCHEMA = {
         "say": {"type": "string"},
         "note": {"type": "string"},
         "wait_for": {"type": "string"},
+        "picks": {"type": "array", "items": {"type": "integer"}},
     },
     "required": ["choice", "why", "say", "note"],
     "additionalProperties": False,
@@ -1014,6 +1015,15 @@ class ClaudeAgent:
                        self._announce_codes(duel, request)]
         else:
             options = llm_options(request, self.rng, duel, cap=self.cap)
+        # several cards out of many (Mudora returning 1-3 of 20 GY cards):
+        # too many sets to list, so list each card once and take "picks"
+        pick_mode = False
+        if isinstance(request, M.SelectCard) and request.max > 1:
+            from math import comb
+            n = len(request.cards)
+            sets = sum(comb(n, k) for k in range(max(1, request.min),
+                                                 min(request.max, n) + 1))
+            pick_mode = sets > 60  # more than llm_options lists in full
         self.last_line = None
         open_choice = None
         if self._runner is not None and not announce:
@@ -1039,7 +1049,13 @@ class ClaudeAgent:
             self._log_seen = 0
         if self.memory == "chat":
             self._known = self._known_base | self._shown
+        if pick_mode:
+            options = [request.encode([i]) for i in range(len(request.cards))]
         user, labels = self._observe(duel, request, options)
+        if pick_mode:
+            user += (f'\nChoose {request.min}–{request.max} of these cards: answer '
+                     f'with "picks", the list of their option numbers (e.g. '
+                     f'[0, 3]); "choice" is then ignored.')
         offers = self._line_offers(duel, request, options, labels) \
             if open_choice is None and not announce else []
         if offers:
@@ -1084,6 +1100,13 @@ class ClaudeAgent:
                 for k, v in use.items():
                     use_total[k] = use_total.get(k, 0) + v
                 choice = int(data.get("choice", -1))
+                if pick_mode:
+                    resp = _picks_response(request, data)
+                    if resp is None:
+                        raise _CallError(f"invalid picks {data.get('picks')!r}", {})
+                    options.append(resp)
+                    labels.append(describe(request, resp, self.db))
+                    choice = len(options) - 1
                 if announce and data.get("card"):
                     code = self._resolve_name(str(data["card"]), request)
                     if code is not None:
@@ -1118,6 +1141,13 @@ class ClaudeAgent:
                 for k, v in use.items():
                     use_total[k] = use_total.get(k, 0) + v
                 c = int(data.get("choice", -1))
+                if pick_mode:
+                    resp = _picks_response(request, data)
+                    c = -1
+                    if resp is not None:
+                        options.append(resp)
+                        labels.append(describe(request, resp, self.db))
+                        c = len(options) - 1
                 if 0 <= c < len(options):
                     choice, err = c, None
                     why = str(data.get("why", "") or "")
@@ -1133,7 +1163,12 @@ class ClaudeAgent:
         self.last_ms = (time.perf_counter() - t0) * 1000.0
         if choice is None:
             self.usage["errors"] += 1
-            choice = self.rng.randrange(len(options))
+            if pick_mode:  # single cards may be too few: a legal random set
+                options.append(request.sample_response(self.rng))
+                labels.append(describe(request, options[-1], self.db))
+                choice = len(options) - 1
+            else:
+                choice = self.rng.randrange(len(options))
             why, say = "(model call failed; random legal action)", ""
         if waiting is not None:
             names = [n.strip().lower() for n in str(
@@ -1310,6 +1345,22 @@ class ClaudeAgent:
             v = data.get(k, "")
             out[k] = v if isinstance(v, str) else json.dumps(v)
         return out
+
+def _picks_response(request, data):
+    """The SelectCard response for a pick-mode answer ("picks", else the
+    lone "choice"), or None if the picks are not a legal set."""
+    picks = data.get("picks")
+    if not isinstance(picks, list) or not picks:
+        picks = [data.get("choice", -1)]
+    try:
+        picks = sorted({int(x) for x in picks})
+    except (TypeError, ValueError):
+        return None
+    if request.min <= len(picks) <= request.max and \
+            all(0 <= x < len(request.cards) for x in picks):
+        return request.encode(picks)
+    return None
+
 
 class _CallError(RuntimeError):
     def __init__(self, msg, use):

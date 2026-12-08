@@ -94,7 +94,20 @@ class Duel:
                     messages.MSG_FLIPSUMMONED, messages.MSG_CHAIN_END,
                     messages.MSG_NEW_PHASE, messages.MSG_NEW_TURN)
 
+    revealed = ()  # (player shown to, controller, location, sequence, code)
+
     def _handle_info(self, msg, payload):
+        if msg == 31:  # MSG_CONFIRM_CARDS: these cards were shown to a player
+            import struct
+            to = payload[0]
+            (n,) = struct.unpack_from("<I", payload, 1)
+            got = []
+            for k in range(n):
+                code, c, l, sq = struct.unpack_from("<IBBI", payload, 5 + 10 * k)
+                got.append((to, c, l, sq, code))
+            self.revealed = tuple(got)
+        elif msg == messages.MSG_NEW_PHASE:
+            self.revealed = ()
         if msg in self._SUMMON_START:
             self.summoning = payload[4] if len(payload) > 4 else None
         elif msg in self._SUMMON_DONE:
@@ -149,6 +162,10 @@ class Duel:
                     raise DuelError(
                         f"awaiting but last frame not a known request: "
                         f"{[f[0] for f in frames]}")
+                # a card of the opponent's that was just revealed to this
+                # player (Confiscation) may be named in the option labels
+                request.revealed = {r[1:] for r in self.revealed
+                                    if r[0] == request.player}
                 self._last_request = request
                 self._last_raw = bytes(frames[-1][1])
                 return request

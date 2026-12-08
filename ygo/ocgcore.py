@@ -53,9 +53,20 @@ DUEL_MODE_MR5 = 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x20000
 # The few global (strings.conf) option texts scripts offer in SelectOption,
 # read off their use in deps/CardScripts (aux.ToHandOrElse: 573 add / 574
 # send, callers pass 1152 for Special Summon; 70-72 declare a card type)
+# The core's own yes/no questions (processor.cpp, operations.cpp) and the
+# generic ones scripts ask (94, 210) carry ids from the same file:
+# 30 after the attack target left the field (a replay), 31 when the
+# attacker may attack directly, 32 an optional second Battle Phase, 90 a
+# monster that may be Normal Summoned without Tributes (Yes: no Tributes).
 SYSTEM_STRINGS = {70: "Monster Card", 71: "Spell Card", 72: "Trap Card",
                   573: "Add it to your hand", 574: "Send it to the GY",
-                  1152: "Special Summon it"}
+                  1152: "Special Summon it",
+                  30: "The attack target is gone (replay): attack again?",
+                  31: "Attack directly?",
+                  32: "Conduct another Battle Phase?",
+                  90: "Normal Summon it without Tributing?",
+                  94: "Activate this effect?",
+                  210: "Continue (select another)?"}
 
 LINK_ARROWS = ((0x40, "top-left"), (0x80, "top"), (0x100, "top-right"),
                (0x8, "left"), (0x20, "right"), (0x1, "bottom-left"),

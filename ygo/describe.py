@@ -30,7 +30,7 @@ RACES = {1: "Warrior", 2: "Spellcaster", 4: "Fairy", 8: "Fiend",
          0x100000: "Psychic", 0x200000: "Divine-Beast"}
 
 
-def card_label(entry, me, db):
+def card_label(entry, me, db, revealed=()):
     """'Creature Swap (opp, set S/T zone)': name plus whose and where."""
     who = "your" if entry.controller == me else "opp"
     loc = LOC_NAMES.get(entry.location & 0x7F, "?")
@@ -42,7 +42,8 @@ def card_label(entry, me, db):
     # the core names every selectable card, the opponent's hidden ones
     # too; a player choosing a target must not learn what a set card or a
     # card in the opponent's hand or deck is from the option list
-    if entry.controller != me and (fd or entry.location & 0x3):
+    shown = (entry.controller, entry.location, entry.sequence, entry.code) in revealed
+    if entry.controller != me and (fd or entry.location & 0x3) and not shown:
         what = "face-down card" if fd else "card"
         return f"{what} ({who}, {fd}{loc})"
     return f"{db.name(entry.code)} ({who}, {fd}{loc})"
@@ -121,7 +122,7 @@ def describe(request, resp, db):
                 for k in range(n)]
         src = request.cards
         return "Select: " + ", ".join(
-            card_label(src[i], request.player, db) for i in idxs
+            card_label(src[i], request.player, db, getattr(request, "revealed", ())) for i in idxs
             if i < len(src))
     if isinstance(request, M.SelectUnselectCard):
         if len(resp) == 4:
@@ -131,7 +132,7 @@ def describe(request, resp, db):
         if i >= len(allc):
             return "?"
         verb = "Select" if i < len(request.selectable) else "Unselect"
-        return f"{verb}: {card_label(allc[i], request.player, db)}"
+        return f"{verb}: {card_label(allc[i], request.player, db, getattr(request, 'revealed', ()))}"
     if isinstance(request, M.SelectPosition):
         return f"{POS_NAMES.get(_i32(resp), '?')} Position"
     if isinstance(request, M.SelectPlace):
