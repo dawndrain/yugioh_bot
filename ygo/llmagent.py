@@ -241,6 +241,64 @@ LLM_TIMINGS = (0x40 | 0x80 | 0x100 | 0x1000 | 0x20 | 0x4      # as the search
 OWN_WINDOW = {55773067}  # Drop Off
 
 
+_EFFECT_TYPES = {}  # script basename -> {Stringid n: {effect types}}
+
+
+def _effect_types(scripts, code):
+    """{n: set of SetType words} for the effects of card `code` whose
+    description is aux.Stringid(id, n), read off its script (eX=eY:Clone()
+    copies eY). {} when there is no script."""
+    base = f"c{code}.lua"
+    if base in _EFFECT_TYPES:
+        return _EFFECT_TYPES[base]
+    out = {}
+    path = scripts.index.get(base) if scripts else None
+    if path:
+        src = open(path, encoding="utf-8", errors="replace").read()
+        eff, made = {}, []  # variable -> its latest effect [desc n, types]; all effects
+        for m in re.finditer(r"(\w+)\s*=\s*(?:Effect\.CreateEffect\([^)]*\)|(\w+):Clone\(\))"
+                             r"|(\w+):SetDescription\(aux\.Stringid\(id,\s*(\d+)\)\)"
+                             r"|(\w+):SetType\(([^)]*)\)", src):
+            if m.group(1):  # a new effect (names are reused further down)
+                src_e = eff.get(m.group(2)) if m.group(2) else None
+                eff[m.group(1)] = list(src_e) if src_e else [None, ""]
+                made.append(eff[m.group(1)])
+            elif m.group(3):
+                eff.setdefault(m.group(3), [None, ""])[0] = int(m.group(4))
+            else:
+                eff.setdefault(m.group(5), [None, ""])[1] = m.group(6)
+        for n, types in made:
+            if n is not None:
+                out.setdefault(n, set()).update(re.findall(r"EFFECT_TYPE_(\w+)", types))
+    _EFFECT_TYPES[base] = out
+    return out
+
+
+def _ignition_only(request, duel):
+    """True for a window on the player's own turn, with nothing on the
+    chain, that offers only ignition effects: the core lists those in the
+    open-state window after a summon or a resolved chain, but the main
+    menu that follows offers them again, so the window decides nothing.
+    Anything unknown (no script, a description several effects share,
+    such as Swap Frog's trigger and ignition) counts as not ignition."""
+    if duel.turn_player != request.player:
+        return False
+    try:
+        if current_chain(duel):
+            return False
+    except Exception:
+        return False
+    scripts = getattr(getattr(duel, "core", None), "scripts", None)
+    for c in request.chains:
+        d = c.description
+        if d < (1 << 20):
+            return False
+        types = _effect_types(scripts, d >> 20).get(d & 0xFFFFF)
+        if not types or types - {"IGNITION", "SINGLE", "FIELD"} or "IGNITION" not in types:
+            return False
+    return True
+
+
 def chain_window_open(request, duel):
     if request.forced or not request.chains:
         return True
@@ -251,7 +309,7 @@ def chain_window_open(request, duel):
     # whenever it is nonzero. Without it, optional "you can" triggers at
     # other timings (after a chain resolves, on a position change, ...)
     # were declined unseen: Kashtira Big Bang, Swap Frog, Fishborg Blaster
-    if request.spe_count:
+    if request.spe_count and not _ignition_only(request, duel):
         return True
     if any(c.code in OWN_WINDOW for c in request.chains):
         return True
