@@ -187,6 +187,7 @@ OUTPUT_SCHEMA = {
         "why": {"type": "string"},
         "say": {"type": "string"},
         "note": {"type": "string"},
+        "wait_for": {"type": "string"},
     },
     "required": ["choice", "why", "say", "note"],
     "additionalProperties": False,
@@ -929,6 +930,10 @@ class ClaudeAgent:
             options = llm_options(request, self.rng, duel, cap=self.cap)
         if len(options) == 1 and not announce:
             return options[0]  # forced: nothing to decide
+        waiting = self._waiting_window(duel, request)
+        if waiting is not None and not self._wait_hit(duel):
+            self.usage["auto_passes"] = self.usage.get("auto_passes", 0) + 1
+            return waiting  # holding a response for a named card
         if self._system is None:
             self._system = self._build_system(duel, me)
         if self.memory == "chat" and self.backend == "cli" and (
@@ -942,6 +947,12 @@ class ClaudeAgent:
         if self.memory == "chat":
             self._known = self._known_base | self._shown
         user, labels = self._observe(duel, request, options)
+        if waiting is not None:
+            user += ('\nIf you pass, you may add "wait_for": the names of the '
+                     'opponent\'s cards you are holding your response for, '
+                     'comma-separated. Until one of them is activated, you '
+                     'will not be asked again this phase (leave it out to be '
+                     'asked at every chance).')
         if announce:
             user += ('\nThe options above are only cards you have seen. To '
                      'declare any other card, add "card": "<exact card name>" '
@@ -952,6 +963,7 @@ class ClaudeAgent:
         prompt_shown = user
         slow = 0
         choice, why, say, note, err = None, "", "", None, None
+        data = None
         use_total = {}
         for attempt in range(3):
             err = None
@@ -1011,6 +1023,11 @@ class ClaudeAgent:
             self.usage["errors"] += 1
             choice = self.rng.randrange(len(options))
             why, say = "(model call failed; random legal action)", ""
+        if waiting is not None:
+            names = [n.strip().lower() for n in str(
+                (data or {}).get("wait_for", "") if choice is not None and
+                options[choice] == waiting else "").split(",") if n.strip()]
+            self._wait = ((duel.turn, duel.phase), set(names)) if names else None
         if note is not None:
             self.note = note
         self.last_say = say
@@ -1028,6 +1045,33 @@ class ClaudeAgent:
                   f"${use_total.get('cost_usd', 0):.4f})", flush=True)
         return options[choice]
 
+
+    _wait = None  # ((turn, phase), {card names}) while holding a response
+
+    def _waiting_window(self, duel, request):
+        """The pass response if this is an optional response window in the
+        opponent's turn (where hand traps are held), else None."""
+        if not isinstance(request, M.SelectChain) or request.forced \
+                or not request.chains or duel.turn_player == request.player:
+            return None
+        resp = request.encode(None)
+        return resp
+
+    def _wait_hit(self, duel):
+        """True when a model call is due: no wait list for this phase, or a
+        card it names is on the chain."""
+        if self._wait is None or self._wait[0] != (duel.turn, duel.phase):
+            self._wait = None
+            return True
+        try:
+            from .state import current_chain
+            names = {self.db.name(l["code"]).lower() for l in current_chain(duel)}
+        except Exception:
+            return True
+        if names & self._wait[1]:
+            self._wait = None
+            return True
+        return False
 
     DEBRIEF = (
         "Before you go, a short post-game review. Answer with only a JSON "
