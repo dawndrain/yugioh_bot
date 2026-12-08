@@ -497,17 +497,18 @@ GOAT_TOURNAMENT = ["goat_control", "chaos_turbo", "warrior", "panda_burn",
                    "gravekeeper", "goat_monarch", "stein_otk", "empty_jar",
                    "swag", "library_ftk"]
 # Kuhb Games decks picked for the Goat round robin (December 2026)
-GOAT_MEMES = ["kuhb_ben_kei_otk_2026", "kuhb_pacman_finals",
-              "kuhb_cold_wave_monarch", "kuhb_dark_magician",
-              "kuhb_dmoc_economics_ftk", "kuhb_earth_aggro_dangi",
-              "kuhb_exodia_butzemmon", "kuhb_gumo_sumo", "kuhb_heavy_slump",
-              "kuhb_hino_kagu_tsuchi", "kuhb_horus_reasoning_gate",
-              "kuhb_lamb_slam", "kuhb_lockdown_burn",
-              "kuhb_machine_reasoning_gate", "kuhb_panda_burn",
-              "kuhb_relinquished_chaos", "kuhb_robbin_goblin_novaethos",
-              "kuhb_speed_burn", "kuhb_the_creator", "kuhb_limited_list",
-              "kuhb_shield_and_sword_aggro", "kuhb_yamata_dragon_burn",
-              "kuhb_zombies_top8"]
+# Kuhb Games picks for the 2026 Goat field (kuhb_exodia_butzemmon is left
+# out: the same 40 cards as goat_exodia)
+GOAT_MEMES = [
+    "kuhb_ben_kei_otk_2026", "kuhb_pacman_finals", "kuhb_cold_wave_monarch",
+    "kuhb_dark_magician", "kuhb_dmoc_economics_ftk", "kuhb_earth_aggro_dangi",
+    "kuhb_gumo_sumo", "kuhb_heavy_slump", "kuhb_hino_kagu_tsuchi",
+    "kuhb_horus_reasoning_gate", "kuhb_lamb_slam", "kuhb_lockdown_burn",
+    "kuhb_machine_reasoning_gate", "kuhb_panda_burn",
+    "kuhb_relinquished_chaos", "kuhb_robbin_goblin_novaethos",
+    "kuhb_speed_burn", "kuhb_the_creator", "kuhb_limited_list",
+    "kuhb_shield_and_sword_aggro", "kuhb_yamata_dragon_burn",
+    "kuhb_zombies_top8"]
 GOAT_FIELD2 = GOAT_TOURNAMENT + GOAT_MEMES
 
 CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
