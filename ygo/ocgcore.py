@@ -45,6 +45,20 @@ DUEL_MODE_GOAT = (
     | 0x100000000 | 0x200000000
 )
 
+# Master Rule 5 (April 2020 revision): Pendulum Zones in the outer S/T
+# zones, the Extra Monster Zone, Fusion/Synchro/Xyz free to use the Main
+# Monster Zones, no draw for the player going first
+DUEL_MODE_MR5 = 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x20000
+
+LINK_ARROWS = ((0x40, "top-left"), (0x80, "top"), (0x100, "top-right"),
+               (0x8, "left"), (0x20, "right"), (0x1, "bottom-left"),
+               (0x2, "bottom"), (0x4, "bottom-right"))
+
+
+def link_arrows(bits):
+    return ", ".join(n for b, n in LINK_ARROWS if bits & b) or "none"
+
+
 LOCATION_DECK = 0x01
 LOCATION_HAND = 0x02
 LOCATION_MZONE = 0x04
@@ -253,12 +267,23 @@ class CardDatabase:
         if t & 0x1:
             kinds = [k for bit, k in ((0x10, "Normal"), (0x20, "Effect"),
                                       (0x40, "Fusion"), (0x80, "Ritual"),
-                                      (0x200000, "Flip"), (0x4000, "Token"))
+                                      (0x200000, "Flip"), (0x4000, "Token"),
+                                      (0x1000000, "Pendulum"),
+                                      (0x4000000, "Link"))
                      if t & bit]
-            line = (f"{' '.join(kinds)} Monster, "
+            stat = lambda v: "?" if v < 0 else v
+            head = (f"{' '.join(kinds)} Monster, "
                     f"{self._ATTR.get(row['attribute'], '?')} "
-                    f"{self._RACE.get(row['race'], '?')}, Level "
-                    f"{row['level'] & 0xFF}, ATK {row['atk']}/DEF {row['def_']}")
+                    f"{self._RACE.get(row['race'], '?')}, ")
+            if t & 0x4000000:  # Link: rating in level, arrows in DEF
+                line = (head + f"Link-{row['level'] & 0xFF} (arrows: "
+                        f"{link_arrows(row['def_'])}), ATK {stat(row['atk'])}")
+            else:
+                line = (head + f"Level {row['level'] & 0xFF}, "
+                        f"ATK {stat(row['atk'])}/DEF {stat(row['def_'])}")
+            if t & 0x1000000:
+                line += (f", Pendulum Scale {(row['level'] >> 24) & 0xFF}/"
+                         f"{(row['level'] >> 16) & 0xFF}")
         elif t & 0x2:
             sub = [k for bit, k in ((0x10000, "Quick-Play"),
                                     (0x20000, "Continuous"), (0x40000, "Equip"),

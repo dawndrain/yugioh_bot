@@ -452,6 +452,15 @@ function renderBoard(s){
       mz.appendChild(slot);
       const t = p.szone[i]; const s2 = el("div","slot"); if (t) { s2.appendChild(cardNode(t.c, t.p, false, "")); s2.dataset.key = `${pid}:s:${t.c}:${i}`; s2.dataset.code = t.c; s2.dataset.fd = (t.p & 0xA) ? 1 : 0; } sz.appendChild(s2);
     }
+    // Master Rule 5 games: the Extra Monster Zones, shown after the main zones when used
+    if (p.mzone.length > 5 && s.board.some(q => q.mzone.slice(5).some(Boolean))) {
+      mz.appendChild(el("span","lbl","EMZ"));
+      for (let i=5;i<7;i++){
+        const z = p.mzone[i]; const slot = el("div","slot");
+        if (z){ const link = ((R.data.cards[z.c]||{}).type & 0x4000000) !== 0; slot.appendChild(cardNode(z.c, z.p, false, link ? `ATK ${z.a} (Link)` : `ATK ${z.a} / DEF ${z.d}`)); slot.appendChild(el("div","stats", `ATK ${z.a}`)); slot.dataset.key = `${pid}:m:${z.c}:${i}`; slot.dataset.code = z.c; slot.dataset.fd = (z.p & 0xA) ? 1 : 0; }
+        mz.appendChild(slot);
+      }
+    }
     const seenHand = {};
     p.hand.forEach(c => { const cs = el("div","cardslot"); cs.appendChild(cardNode(c, 0, hiddenHand, "in hand")); seenHand[c] = (seenHand[c]||0)+1; cs.dataset.key = `${pid}:h:${c}:${seenHand[c]}`; cs.dataset.code = c; cs.dataset.fd = hiddenHand ? 1 : 0; hd.appendChild(cs); });
     if (!p.hand.length) hd.appendChild(el("span",null,'<span style="opacity:.5;font-size:.75rem">empty</span>'));

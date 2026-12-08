@@ -3,7 +3,7 @@ replay viewer."""
 from .state import snapshot
 
 LOC_NAMES = {0x01: "deck", 0x02: "hand", 0x04: "field", 0x08: "backrow",
-             0x10: "graveyard", 0x20: "banished", 0x40: "fusion deck"}
+             0x10: "graveyard", 0x20: "banished", 0x40: "Extra Deck"}
 PHASE_NAMES = {0x01: "Draw Phase", 0x02: "Standby Phase", 0x04: "Main Phase 1",
                0x08: "Battle Phase", 0x10: "Battle Step", 0x20: "Damage",
                0x40: "Damage Calc", 0x80: "Battle Phase", 0x100: "Main Phase 2",
@@ -99,7 +99,7 @@ def board_json(duel, db):
             "hand": [c.code for c in p.hand if c],
             "mzone": [None if c is None else
                       {"c": c.code, "p": c.position, "a": c.attack,
-                       "d": c.defense} for c in p.mzone[:5]],
+                       "d": c.defense} for c in p.mzone[:7]],  # 5, 6: EMZ
             "szone": [None if c is None else
                       {"c": c.code, "p": c.position} for c in p.szone[:5]],
             "grave": [c.code for c in p.grave if c],

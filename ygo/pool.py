@@ -120,6 +120,22 @@ DECKS = {
                   "Infernity (Frog format, mid-2010)", "mid"),
     "tengu_plant": ("decks/tengu_plant_twcq09_1st.ydk",
                     "Tengu Plant Synchro (Tengu Plant format, late 2011)", "mid"),
+    "md_chaos_shaddoll": ("decks/modern/chaos_shaddoll_ycstor14_1st.ydk",
+        "Chaos Shaddoll (Shaddoll format, 2014)", "modern"),
+    "md_nekroz": ("decks/modern/nekroz_ycstac15_1st.ydk",
+        "Nekroz (Nekroz format, 2015)", "modern"),
+    "md_pepe": ("decks/modern/dracoslayer_performapal_ycspra16_1st.ydk",
+        "Dracoslayer Performapal (Dracoslayer format, 2016)", "modern"),
+    "md_zoodiac": ("decks/modern/zoodiac_euwcq17_1st.ydk",
+        "Zoodiac (Draco Zoo format, 2017)", "modern"),
+    "md_sky_striker": ("decks/modern/sky_striker_ycspor19_1st.ydk",
+        "Sky Striker (Lunalight format, 2019)", "modern"),
+    "md_tearlaments": ("decks/modern/ishizu_tearlaments_ycsdtm22_1st.ydk",
+        "Ishizu Tearlaments (Tearlaments format, 2022)", "modern"),
+    "md_kashtira": ("decks/modern/kashtira_nawcq23_1st.ydk",
+        "Kashtira (Kashtira format, 2023)", "modern"),
+    "md_snake_eye": ("decks/modern/snake_eye_tycscri24_1st.ydk",
+        "Snake-Eye (Fire King format, 2024)", "modern"),
     "ocg_exodia": ("decks/early/ocg_exodia_oms05_1st.ydk",
         "Exodia (OCG Exodia format, 2000)", "ocg2000"),
     "wcs03_hand_control": ("decks/early/hand_control_wcs03_1st.ydk",
@@ -558,6 +574,11 @@ GOAT_FIELD2 = GOAT_TOURNAMENT + GOAT_MEMES
 EARLY = ["ocg_exodia", "wcs03_hand_control", "wcs03_tomato_control",
          "yata_chaos", "usnc05_goat_control", "usnc06_chaos_return"]
 
+# One winning list per era from 2014 on: Fusion, Ritual, Pendulum, Xyz,
+# Link and the 2022-24 combo decks. Played under Master Rule 5 (see
+# rules_for).
+MODERN = ["md_chaos_shaddoll", "md_nekroz", "md_pepe", "md_zoodiac", "md_sky_striker", "md_tearlaments", "md_kashtira", "md_snake_eye"]
+
 # Edison format (2010): the three cross-format Edison decks plus the 13
 # most successful other deck types on Format Library (best winning list each)
 EDISON = ["blackwing", "quickdraw", "frog_otk", "ed_vayu_turbo", "ed_hero_frog", "ed_gladiator_beast", "ed_frog_monarch", "ed_dragon_turbo", "ed_diva_hero", "ed_diva_zombie", "ed_hero_beat", "ed_machina_control", "ed_gigavise", "ed_fairy", "ed_zombie_teledad", "ed_lightsworn"]
@@ -565,6 +586,19 @@ EDISON = ["blackwing", "quickdraw", "frog_otk", "ed_vayu_turbo", "ed_hero_frog",
 CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
                "dino_rabbit", "wind_up", "inzektor", "chaos_dragon",
                "dragon_ruler"]
+
+
+def rules_for(*decks):
+    """Rule set for a game: Master Rule 5 if either deck is from 2014 on
+    (Pendulum, Link, the Extra Monster Zone), else the goat-era rules every
+    game before them used. Old decks keep their period card texts either
+    way."""
+    return "mr5" if any(DECKS[d][2] == "modern" for d in decks) else "goat"
+
+
+def duel_flags(rules):
+    from .ocgcore import DUEL_MODE_GOAT, DUEL_MODE_MR5
+    return DUEL_MODE_MR5 if rules == "mr5" else DUEL_MODE_GOAT
 
 
 def load_deck(name, db):

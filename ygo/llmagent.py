@@ -42,19 +42,15 @@ DEFAULT_EFFORT = "medium"
 API_IDS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5",
            "opus": "claude-opus-5-5", "fable": "claude-fable-5-2"}
 
+from .ocgcore import link_arrows  # noqa: E402
+
 SYSTEM = """\
 You are playing a competitive Yu-Gi-Oh! duel. You pilot {deck}. Your \
 opponent pilots {opp_deck}. The two decks may come from different eras of \
 the game; each is a real tournament list from its own format. You know the \
 opponent's archetype but not their exact list or their hand.
 
-Rules of this table (the rules in force from 2002 to 2011): 8000 LP, \
-40-card minimum decks, the player going first draws on turn 1, five monster \
-zones and five spell/trap zones, no Extra Monster Zone, no Pendulum or Link \
-mechanics. Ignition effects have priority: after a successful summon the \
-turn player may activate that monster's ignition effect before the \
-opponent can respond with a trap. Cards work as printed in the text given \
-to you; trust that text over your memory of later errata.
+{table}
 
 You are a strong, careful player: count card advantage, respect the \
 opponent's set cards, track what they have seen of your hand, play to your \
@@ -97,6 +93,42 @@ decisions and everything you were shown stay above. Each new message gives \
 what happened since your last decision, the current board, and the options. \
 Card text is shown once, the first time a card appears. Use "note" for the \
 plan you want to follow next (it may be empty when the plan is unchanged).
+"""
+
+TABLE_GOAT = """\
+Rules of this table (the rules in force from 2002 to 2011): 8000 LP, \
+40-card minimum decks, the player going first draws on turn 1, five monster \
+zones and five spell/trap zones, no Extra Monster Zone, no Pendulum or Link \
+mechanics. Ignition effects have priority: after a successful summon the \
+turn player may activate that monster's ignition effect before the \
+opponent can respond with a trap. Cards work as printed in the text given \
+to you; trust that text over your memory of later errata."""
+
+TABLE_MR5 = """\
+Rules of this table: Master Rule 5 (the current rules), because at least \
+one deck here is from 2014 or later. 8000 LP, the player going first does \
+NOT draw on turn 1, five Main Monster Zones plus two Extra Monster Zones \
+(each player may use only one of them at a time), five spell/trap zones \
+whose outer two double as Pendulum Zones. Fusion, Synchro and Xyz Monsters \
+may be Summoned to any Main Monster Zone; Link Monsters, and Pendulum \
+Monsters Summoned from the Extra Deck, go to an Extra Monster Zone or a \
+Main Monster Zone a Link Monster points to. Cards work as printed in the \
+text given to you, which for older decks is the text of their own era; \
+trust that text over your memory of later errata."""
+
+RULES_MR5 = """\
+- Link Summon: send face-up monsters you control to the Graveyard as \
+material, matching the Link Monster's requirements; a Link Monster used as \
+material may count as as many materials as its Link Rating. Link Monsters \
+have no Level or DEF, cannot be in Defense Position, and point to zones \
+with their arrows. Zones are picked for you, preferring zones that keep \
+your Extra Monster Zone free.
+- Pendulum Monsters can be activated as Spells in a Pendulum Zone. With \
+two scales set, once per turn you may Pendulum Summon any number of \
+monsters from your hand, and face-up Pendulum Monsters from your Extra \
+Deck, whose Levels are strictly between the two scales. A Pendulum Monster \
+that would go from the field to the Graveyard goes face-up to the Extra \
+Deck instead.
 """
 
 RULES = """\
@@ -366,8 +398,10 @@ class ClaudeAgent:
                  cap=40, client=None, name="Claude", verbose=False,
                  max_tokens=4000, timeout=300.0, backend=None,
                  deck_name="your deck", opp_deck_name="an unknown deck",
-                 style="v3", memory="note", strict=False, deck_notes=None):
+                 style="v3", memory="note", strict=False, deck_notes=None,
+                 rules="goat"):
         self.deck_notes = deck_notes
+        self.rules = rules  # "goat" or "mr5" (pool.rules_for)
         from .pool import rulings as _rulings
         self.rulings = _rulings()
         # strict: when a call still fails after the quick retries, wait and
@@ -438,11 +472,15 @@ class ClaudeAgent:
     # -- observation ----------------------------------------------------
     def _zone_line(self, cards, hide, kind, extras=()):
         out = []
-        for i, c in enumerate(cards[:6 if kind == "s" else 5]):
+        for i, c in enumerate(cards[:6 if kind == "s" else 7]):
             if c is None:
                 continue
             fd = not c.face_up
-            tag = "field zone" if i == 5 else str(i + 1)
+            tag = "field zone" if i == 5 and kind == "s" else \
+                f"Extra Monster Zone {i - 4}" if i >= 5 else str(i + 1)
+            row = self.db.cards.get(c.code) or {}
+            if kind == "s" and not fd and row.get("type", 0) & 0x1000000:
+                tag += f", Pendulum Zone, scale {(row['level'] >> 24) & 0xFF}"
             if hide and fd:
                 out.append(f"[{tag}] set card" if kind == "s"
                            else f"[{tag}] face-down defense monster")
@@ -458,8 +496,12 @@ class ClaudeAgent:
                                  + ", ".join(self.db.name(m) for m in mats))
                     if counters:
                         more += f", {counters} counter{'s' if counters != 1 else ''}"
+                stats = (f"ATK {c.attack}, Link-{row['level'] & 0xFF} "
+                         f"(arrows: {link_arrows(row['def_'])})"
+                         if row.get("type", 0) & 0x4000000
+                         else f"ATK {c.attack}/DEF {c.defense}")
                 out.append(f"[{tag}] {nm} ({POS.get(c.position & 0xF, '?')}, "
-                           f"ATK {c.attack}/DEF {c.defense}{more})")
+                           f"{stats}{more})")
             else:
                 out.append(f"[{tag}] {nm} ({'set' if fd else 'face-up'})")
         return "; ".join(out) or "(empty)"
@@ -667,9 +709,10 @@ class ClaudeAgent:
                 + (f" x{codes.count(code)}" if codes.count(code) > 1 else "")
                 + f": {self.db.text(code)}"
                 for code in sorted(set(codes), key=self.db.name))
-        out = SYSTEM.format(deck=self.deck_name, opp_deck=self.opp_deck_name)
+        out = SYSTEM.format(deck=self.deck_name, opp_deck=self.opp_deck_name,
+                            table=TABLE_MR5 if self.rules == "mr5" else TABLE_GOAT)
         if self.style != "v1":
-            out += "\n" + RULES
+            out += "\n" + RULES + (RULES_MR5 if self.rules == "mr5" else "")
         if self.style == "v2":
             out += "\n" + HABITS
         if self.style not in ("v1", "v2") and self.rulings:

@@ -51,6 +51,14 @@ IDS = {
     "wcs03_tomato_control": 3003,
     "usnc05_goat_control": 4091,
     "usnc06_chaos_return": 22434,
+    "md_chaos_shaddoll": 3114,
+    "md_nekroz": 41217,
+    "md_pepe": 42740,
+    "md_zoodiac": 49641,
+    "md_sky_striker": 87267,
+    "md_tearlaments": 49957,
+    "md_kashtira": 48958,
+    "md_snake_eye": 38686,
 }
 
 if __name__ == "__main__":

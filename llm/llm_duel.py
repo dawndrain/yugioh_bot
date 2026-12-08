@@ -33,7 +33,7 @@ from ygo.describe import describe, prompt_title  # noqa: E402
 from ygo.duel import Duel  # noqa: E402
 from ygo.llmagent import ClaudeAgent, clean  # noqa: E402
 from ygo.ocgcore import CoreLib  # noqa: E402
-from ygo.pool import DECKS, deck_notes, load_deck  # noqa: E402
+from ygo.pool import DECKS, deck_notes, duel_flags, load_deck, rules_for  # noqa: E402
 from ygo.render import Narrator, board_json  # noqa: E402
 from ygo.state import heuristic_eval, snapshot  # noqa: E402
 
@@ -62,6 +62,8 @@ def play(args, core=None, log=print):
     if names[0] == names[1]:
         names = [names[0] + " (A)", names[1] + " (B)"]
     decks = [load_deck(args.deck0, core.db), load_deck(args.deck1, core.db)]
+    rules = rules_for(args.deck0, args.deck1)
+    flags = duel_flags(rules)
     stacks = [getattr(args, "stack0", None), getattr(args, "stack1", None)]
     if any(stacks):
         # a stacked opening: shuffle here, put the named cards where the
@@ -80,9 +82,9 @@ def play(args, core=None, log=print):
                          if clean(core.db.name(c)).lower() == nm)
                 top.append(main.pop(k))
             fixed.append((main + top, list(extra)))  # drawn from the end
-        duel = Duel(core, fixed[0], fixed[1], _seed4=seed4)
+        duel = Duel(core, fixed[0], fixed[1], _seed4=seed4, flags=flags)
     else:
-        duel = Duel(core, decks[0], decks[1], seed=args.seed)
+        duel = Duel(core, decks[0], decks[1], seed=args.seed, flags=flags)
     agents = []
     for i, (spec, d, od) in enumerate(((args.p0, args.deck0, args.deck1),
                                        (args.p1, args.deck1, args.deck0))):
@@ -93,7 +95,7 @@ def play(args, core=None, log=print):
             deck_notes=None if getattr(args, "no_notes", False) else deck_notes(d),
             model=model, effort=effort, seed=args.seed * 7 + 1 + i,
             name=names[i], verbose=False, deck_name=DECKS[d][1],
-            opp_deck_name=DECKS[od][1], backend=args.backend))
+            opp_deck_name=DECKS[od][1], backend=args.backend, rules=rules))
     from ygo.gamelog import GameLog
     from ygo.llmagent import _CleanDB
     glog = GameLog(_CleanDB(core.db), p_names=names)  # omniscient, for viewers

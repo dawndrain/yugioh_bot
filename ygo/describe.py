@@ -34,7 +34,9 @@ def card_label(entry, me, db):
     """'Creature Swap (opp, set S/T zone)': name plus whose and where."""
     who = "your" if entry.controller == me else "opp"
     loc = LOC_NAMES.get(entry.location & 0x7F, "?")
-    if entry.location & 0xC:  # field zones: number them so twins differ
+    if entry.location & 0x4 and entry.sequence >= 5:
+        loc = f"Extra Monster Zone {entry.sequence - 4}"
+    elif entry.location & 0xC:  # field zones: number them so twins differ
         loc += f" {entry.sequence + 1}"
     fd = "set " if entry.position & 0xA and entry.location & 0xC else ""
     # the core names every selectable card, the opponent's hidden ones
@@ -133,6 +135,8 @@ def describe(request, resp, db):
         if len(resp) >= 3:
             loc = "monster zone" if resp[1] == 4 else "spell/trap zone"
             side = "your" if resp[0] == request.player else "opponent's"
+            if resp[1] == 4 and resp[2] >= 5:
+                return f"Place in {side} Extra Monster Zone {resp[2] - 4}"
             return f"Place in {side} {loc} {resp[2] + 1}"
         return "Place"
     if isinstance(request, M.SelectOption):
