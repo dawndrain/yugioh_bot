@@ -50,6 +50,13 @@ DUEL_MODE_GOAT = (
 # Monster Zones, no draw for the player going first
 DUEL_MODE_MR5 = 0x800 | 0x2000 | 0x4000 | 0x8000 | 0x20000
 
+# The few global (strings.conf) option texts scripts offer in SelectOption,
+# read off their use in deps/CardScripts (aux.ToHandOrElse: 573 add / 574
+# send, callers pass 1152 for Special Summon; 70-72 declare a card type)
+SYSTEM_STRINGS = {70: "Monster Card", 71: "Spell Card", 72: "Trap Card",
+                  573: "Add it to your hand", 574: "Send it to the GY",
+                  1152: "Special Summon it"}
+
 LINK_ARROWS = ((0x40, "top-left"), (0x80, "top"), (0x100, "top-right"),
                (0x8, "left"), (0x20, "right"), (0x1, "bottom-left"),
                (0x2, "bottom"), (0x4, "bottom-right"))
@@ -246,7 +253,7 @@ class CardDatabase:
                 if base:
                     s = self.strings.get(base * 16 + n)
             return s
-        return self.strings.get(desc)
+        return self.strings.get(desc) or SYSTEM_STRINGS.get(desc)
 
     _ATTR = {1: "EARTH", 2: "WATER", 4: "FIRE", 8: "WIND", 0x10: "LIGHT",
              0x20: "DARK", 0x40: "DIVINE"}

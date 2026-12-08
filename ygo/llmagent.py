@@ -126,7 +126,8 @@ your Extra Monster Zone free.
 - Pendulum Monsters can be activated as Spells in a Pendulum Zone. With \
 two scales set, once per turn you may Pendulum Summon any number of \
 monsters from your hand, and face-up Pendulum Monsters from your Extra \
-Deck, whose Levels are strictly between the two scales. A Pendulum Monster \
+Deck, whose Levels are strictly between the two scales: the option "Pendulum \
+Summon", then you pick the monsters. A Pendulum Monster \
 that would go from the field to the Graveyard goes face-up to the Extra \
 Deck instead.
 """
@@ -407,8 +408,17 @@ class ClaudeAgent:
                  max_tokens=4000, timeout=300.0, backend=None,
                  deck_name="your deck", opp_deck_name="an unknown deck",
                  style="v3", memory="note", strict=False, deck_notes=None,
-                 rules="goat"):
+                 rules="goat", lines=None):
         self.deck_notes = deck_notes
+        # combo lines (ygo.combos.Line) for this deck: runnable ones are
+        # offered on the pilot's own Main Phase and then played prompt by
+        # prompt without model calls, until the line finishes, leaves a
+        # choice open, or something (an Ash Blossom) knocks it off course
+        self.lines = list(lines or [])
+        self._runner = None
+        self._line_turn = None   # the turn a line was last run (one a turn)
+        self._line_note = None   # what happened to it, for the next prompt
+        self.last_line = None    # "line, step k" for an answer the line gave
         self.rules = rules  # "goat" or "mr5" (pool.rules_for)
         from .pool import rulings as _rulings
         self.rulings = _rulings()
@@ -735,6 +745,17 @@ class ClaudeAgent:
         if self.deck_notes:
             out += ("\n\nHow this deck wins (notes from an experienced pilot "
                     "of it):\n" + self.deck_notes)
+        if self.lines:
+            out += ("\n\nCombo lines for this deck (standard sequences, checked "
+                    "in this engine). When you hold a line's starting cards on "
+                    "your own Main Phase, the options include \"Run combo line: "
+                    "<name>\": the line is then played for you step by step, and "
+                    "you are asked again only where it leaves a choice open, "
+                    "when the opponent responds, or when it can't continue (you "
+                    "are told where it stopped). Lines marked (reference) are "
+                    "not run for you; play them yourself if you want them.\n\n"
+                    + "\n\n".join(ln.text + ("" if ln.runnable else "\n(reference)")
+                                  for ln in self.lines))
         return out
 
     # -- backends -------------------------------------------------------
@@ -935,6 +956,13 @@ class ClaudeAgent:
                        self._announce_codes(duel, request)]
         else:
             options = llm_options(request, self.rng, duel, cap=self.cap)
+        self.last_line = None
+        open_choice = None
+        if self._runner is not None and not announce:
+            got = self._line_step(duel, request, options)
+            if isinstance(got, bytes):
+                return got
+            open_choice = got  # None, or the step that leaves this choice open
         if len(options) == 1 and not announce:
             return options[0]  # forced: nothing to decide
         waiting = self._waiting_window(duel, request)
@@ -954,6 +982,25 @@ class ClaudeAgent:
         if self.memory == "chat":
             self._known = self._known_base | self._shown
         user, labels = self._observe(duel, request, options)
+        offers = self._line_offers(duel, request, options, labels) \
+            if open_choice is None and not announce else []
+        if offers:
+            n = len(labels)
+            extra = "".join(f"\n  {n + k}. Run combo line: {ln.name}"
+                            for k, ln in enumerate(offers))
+            head = user.index("Options:\n")
+            last = f"  {n - 1}. {labels[-1]}"
+            at = user.index(last, head) + len(last)
+            user = user[:at] + extra + user[at:]
+            labels = labels + [f"Run combo line: {ln.name}" for ln in offers]
+            options = options + [None] * len(offers)
+        if open_choice is not None:
+            user += (f"\n(You are running the combo line \"{self._runner.line.name}\", "
+                     f"step {self._runner.i + 1}: {open_choice}\nThis choice is "
+                     "yours; the line carries on after it.)")
+        if self._line_note:
+            user += "\n" + self._line_note
+            self._line_note = None
         if waiting is not None:
             user += ('\nIf you pass, you may add "wait_for": the names of the '
                      'opponent\'s cards you are holding your response for, '
@@ -1035,6 +1082,19 @@ class ClaudeAgent:
                 (data or {}).get("wait_for", "") if choice is not None and
                 options[choice] == waiting else "").split(",") if n.strip()]
             self._wait = ((duel.turn, duel.phase), set(names)) if names else None
+        if options[choice] is None:  # "Run combo line: ..."
+            line = offers[choice - (len(options) - len(offers))]
+            from .combos import LineRunner
+            self._runner = LineRunner(line, self.db)
+            self._line_turn = duel.turn
+            got = self._line_step(duel, request, options[:len(options) - len(offers)])
+            if isinstance(got, bytes):
+                resp = got
+            else:  # the first step is not on offer after all
+                self._runner = None
+                resp = options[0] if options[0] is not None else next(o for o in options if o)
+        else:
+            resp = options[choice]
         if note is not None:
             self.note = note
         self.last_say = say
@@ -1050,7 +1110,55 @@ class ClaudeAgent:
                   f"  | {why}"
                   f"{'  !! ' + err if err else ''}  ({self.last_ms:.0f} ms, "
                   f"${use_total.get('cost_usd', 0):.4f})", flush=True)
-        return options[choice]
+        return resp
+
+    # -- combo lines ------------------------------------------------------
+    def _line_step(self, duel, request, options):
+        """With a line running: the response it gives (bytes), or the text
+        of the step that leaves this choice to the model, or None when the
+        line is over (it finished or broke; a note says which)."""
+        from .state import current_chain
+        r = self._runner
+        if duel.turn != self._line_turn:
+            self._runner = None
+            return None
+        labels = [describe(request, o, self.db) for o in options]
+        chain = current_chain(duel)
+        if isinstance(request, M.SelectChain) and chain and \
+                chain[-1].get("controller") not in (None, request.player):
+            # the opponent responded: that decision is the model's, and the
+            # line carries on afterwards if it still can
+            return f"the opponent has responded ({self.db.name(chain[-1]['code'])})."
+        j = r.choose(request, options, labels, chain_links=len(chain))
+        if j is not None:
+            self.usage["line_auto"] = self.usage.get("line_auto", 0) + 1
+            self.last_line = f"{r.line.name}, step {r.i + 1}"
+            return options[j]
+        if r.deferred:
+            return r.line.steps[r.i].text if r.i >= 0 else r.line.name
+        self._line_note = (f"(The combo line \"{r.line.name}\" "
+                           + ("is complete." if r.done and not r.broke else
+                              f"stopped: {r.broke or 'it did not fit this prompt'}. "
+                              "You are playing on your own from here.") + ")")
+        self._runner = None
+        return None
+
+    def _line_offers(self, duel, request, options, labels):
+        """Lines to offer: own Main Phase, no line run yet this turn, the
+        starting cards in hand and the first step available now."""
+        if not self.lines or self._runner is not None or \
+                not isinstance(request, M.SelectIdleCmd) or \
+                duel.turn_player != request.player or self._line_turn == duel.turn:
+            return []
+        from .combos import LineRunner, hand_has
+        hand = [self.db.name(c.code).lower()
+                for c in snapshot(duel)[request.player].hand if c]
+        out = []
+        for ln in self.lines:
+            if hand_has(ln, hand) and \
+                    LineRunner(ln, self.db)._start_step(0, options, labels) is not None:
+                out.append(ln)
+        return out[:4]
 
 
     _wait = None  # ((turn, phase), {card names}) while holding a response

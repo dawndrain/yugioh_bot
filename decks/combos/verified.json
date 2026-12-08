@@ -1,0 +1,154 @@
+{
+ "md_chaos_shaddoll": {
+  "Construct into Collapserpent + Raiden Synchro (Stardust Spark Dragon) and Wyverburster (going first)": [
+   8,
+   8
+  ],
+  "Going second - Shaddoll Fusion from the Deck (opponent has an Extra Deck monster) + Chaos Sorcerer": [
+   8,
+   8
+  ],
+  "Going second - Super Polymerization on the opponent's monster": [
+   8,
+   8
+  ],
+  "Lightsworn mill turn - Charge -> Raiden, Shaddoll Fusion -> Construct (going first)": [
+   7,
+   8
+  ],
+  "Shaddoll Fusion -> El Shaddoll Winda, Set a flip (going first)": [
+   7,
+   8
+  ]
+ },
+ "md_kashtira": {
+  "Going second \u2013 Dark Hole + Kashtira Unicorn (clear monsters, Unicorn line, attack with Fenrir + Arise-Heart)": [
+   8,
+   8
+  ],
+  "Kashtira Fenrir + Kashtira Birth 2-card (Arise-Heart + Shangri-Ira with 2 materials + Fenrir, Birth face-up)": [
+   8,
+   8
+  ],
+  "Kashtira Unicorn 1-card (Arise-Heart + Shangri-Ira + Fenrir)": [
+   8,
+   8
+  ],
+  "Pressured Planet Wraitsoth / Terraforming 1-card (Unicorn line + field spell)": [
+   8,
+   8
+  ]
+ },
+ "md_nekroz": {
+  "Djinn lock Trishula via Mirror (going first; also going second)": [
+   8,
+   8
+  ],
+  "Going second - Shurit Cycle revives Brionac, bounce 2 Extra Deck monsters": [
+   8,
+   8
+  ],
+  "Going second - Unicore + Trishula (Kaleidoscope then Mirror)": [
+   6,
+   8
+  ],
+  "Manju + Brionac + Clausolas -> Kaleidoscope (Shooting Quasar) Unicore + Valkyrus (going first)": [
+   8,
+   8
+  ],
+  "Senju + RotA -> Shurit Cycle Valkyrus, draw 2 (going first)": [
+   8,
+   8
+  ]
+ },
+ "md_pepe": {
+  "Draco Face-Off + Masked Chameleon + Instant Fusion (Ignister Prominence + Luster + Traptrix Rafflesia)": [
+   8,
+   8
+  ],
+  "Going second - Armageddon Knight + Instant Fusion (Shaddoll Dragon pops backrow, Castel spins a monster)": [
+   7,
+   8
+  ],
+  "Monkeyboard + Pendulum Sorcerer (Joker, Guitartle + Lizardraw draws, Majester Paladin)": [
+   8,
+   8
+  ],
+  "Pendulum Rising + Armageddon Knight (Sorcerer from Deck, Monkeyboard, Zephyros, Traptrix Rafflesia)": [
+   8,
+   8
+  ]
+ },
+ "md_sky_striker": {
+  "Engage 1-card going first (Engage \u2192 Raye \u2192 Kagari \u2192 Engage \u2192 Shizuku)": [
+   8,
+   8
+  ],
+  "Going second break: Engage \u2192 Raye, Afterburners twice via Kagari, MP2 Shizuku": [
+   8,
+   8
+  ],
+  "Multirole + Area Zero + Engage going first (locked engine, Raye from Deck)": [
+   8,
+   8
+  ]
+ },
+ "md_snake_eye": {
+  "Diabellstar 1-card (+1 discard) (Apollousa + Flamberge, Temple, I:P in S/T)": [
+   6,
+   8
+  ],
+  "Going second OTK \u2013 Snake-Eye Ash 1-card (Knightmare Phoenix pop + Flamberge removal, 9400 damage)": [
+   8,
+   8
+  ],
+  "Snake-Eye Ash + Diabellstar 2-card (Borreload + Flamberge + Formula, Temple, I:P in S/T, Princess in GY)": [
+   8,
+   8
+  ],
+  "Snake-Eye Ash 1-card (Flamberge + Formula Synchron, I:P in S/T, Princess in GY)": [
+   8,
+   8
+  ]
+ },
+ "md_tearlaments": {
+  "Going second: Perlereino + Reinoheart \u2192 Kaleido-Heart, 2 removals": [
+   8,
+   8
+  ],
+  "Instant Fusion 1-card (deterministic Rulkallos, Normal Summon kept)": [
+   8,
+   8
+  ],
+  "Reinoheart 1-card (Kitkallos -> self-send, mill 8 -> Rulkallos)": [
+   8,
+   8
+  ],
+  "Scheiren + Kelbek (Ishizu mass mill into Kitkallos/Rulkallos)": [
+   0,
+   8
+  ],
+  "Terraforming / Perlereino \u2192 Reinoheart (Line 1 with Perlereino on the field)": [
+   8,
+   8
+  ]
+ },
+ "md_zoodiac": {
+  "Going second - Tenki + Barrage breaker (Tornado Dragon pops backrow, Drident pops a monster, then attack)": [
+   8,
+   8
+  ],
+  "Ratpier + Soul Charge (Ratpier line + Tornado Dragon)": [
+   8,
+   8
+  ],
+  "Ratpier 1-card (Boarbow > Hammerkong > Broadbull, Chakanine/Ramram loop, Drident + Tigermortar, 2 searches)": [
+   8,
+   8
+  ],
+  "Tenki + Barrage (Drident + Tornado Dragon + Tigermortar, Thoroughblade draw)": [
+   8,
+   8
+  ]
+ }
+}

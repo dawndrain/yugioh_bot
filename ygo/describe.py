@@ -80,6 +80,9 @@ def describe(request, resp, db):
                  "Set spell/trap", "Activate"]
         if t < 6:
             e = lists[t][s]
+            if t == 1 and e.location == 0x08:
+                # the core offers the Pendulum Summon through a scale card
+                return "Pendulum Summon (from your hand and Extra Deck)"
             eff = _eff(db, e.description) if t == 5 else ""
             return f"{verbs[t]}: {name(e.code)}{eff}"
         return {6: "Enter Battle Phase", 7: "End turn",

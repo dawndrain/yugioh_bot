@@ -34,6 +34,8 @@ from ygo.duel import Duel  # noqa: E402
 from ygo.llmagent import ClaudeAgent, clean  # noqa: E402
 from ygo.ocgcore import CoreLib  # noqa: E402
 from ygo.pool import DECKS, deck_notes, duel_flags, load_deck, rules_for  # noqa: E402
+from ygo.combos import deck_lines  # noqa: E402
+from ygo.llmagent import _CleanDB as _LinesDB  # noqa: E402
 from ygo.render import Narrator, board_json  # noqa: E402
 from ygo.state import heuristic_eval, snapshot  # noqa: E402
 
@@ -95,7 +97,10 @@ def play(args, core=None, log=print):
             deck_notes=None if getattr(args, "no_notes", False) else deck_notes(d),
             model=model, effort=effort, seed=args.seed * 7 + 1 + i,
             name=names[i], verbose=False, deck_name=DECKS[d][1],
-            opp_deck_name=DECKS[od][1], backend=args.backend, rules=rules))
+            opp_deck_name=DECKS[od][1], backend=args.backend, rules=rules,
+            lines=None if getattr(args, "no_lines", False) else
+            deck_lines(d, _LinesDB(core.db), decks[i][0] + decks[i][1],
+                       verified_only=True)))
     from ygo.gamelog import GameLog
     from ygo.llmagent import _CleanDB
     glog = GameLog(_CleanDB(core.db), p_names=names)  # omniscient, for viewers
@@ -190,6 +195,7 @@ def play(args, core=None, log=print):
             prompt=title, kind=type(request).__name__, auto=llm is None,
             log=pending, acts=acts, board=board, heur=heur, chosen=chosen,
             ms=round(agent.last["ms"]) if agent.last else 0, llm=llm,
+            line=getattr(agent, "last_line", None),
             analysis=None))
         pending, acts = [], []
         duel.respond(resp)
@@ -246,6 +252,8 @@ def main():
     ap.add_argument("--no-debrief", action="store_true", help="skip the "
                     "post-game review (rulings surprises, best and worst "
                     "play, a deck change) each pilot writes")
+    ap.add_argument("--no-lines", action="store_true",
+                    help="don't offer the deck's verified combo lines")
     ap.add_argument("--no-notes", action="store_true",
                     help="do not show decks/notes/<deck>.txt to the pilots")
     ap.add_argument("--out", required=True)
