@@ -4,3 +4,19 @@
   life point gain stops. Flipping it does not return it to its owner.
 
 Last Will (Goat format version): it only counts a monster sent from your field to your Graveyard AFTER Last Will resolves, and the summon is offered once, at that moment (take it or lose it). Activate it first, then lose or Tribute the monster. If the monster dies in battle the summoned monster arrives in the Battle Phase and can attack.
+
+Sheep Tokens (Goat Scapegoat) cannot be Tributed for a Tribute Summon or Set, but they CAN be Tributed as a cost for effects: Metamorphosis, Monster Gate, Toon Cannon Soldier, Amazoness Archer, Mass Driver. Tokens are never sent to the Graveyard, so Last Will, Needle Burrower and Sangan-style "sent to the GY" effects do nothing with them.
+
+Snatch Steal: the 1000 LP goes to the player who lost the monster (its owner), in each of THEIR Standby Phases.
+
+Level Limit - Area B is continuous: while it is face-up, every face-up Level 4 or higher monster on both sides is forced into Defense Position, including right after a summon or a Reposition, so repositioning to attack is wasted. Remove the card first.
+
+Ojama Trio puts its three tokens on your OPPONENT's field (they cannot be Tributed for a Tribute Summon), and each one destroyed costs its controller 300 LP. They count for Gyaku-Gire Panda and Just Desserts.
+
+Gyaku-Gire Panda deals piercing damage: attacking a Defense monster deals ATK minus DEF.
+
+A Fusion Monster Special Summoned by Metamorphosis or Cyber-Stein was not properly summoned: once it leaves the field it cannot be revived (Call of the Haunted, Premature Burial, Monster Reborn).
+
+Swords of Revealing Light locks the opponent of the player who activated it, and it is destroyed at the end of that opponent's third turn.
+
+Ring of Destruction (pre-errata, the Goat version): either turn, any face-up monster, yours included; both players take damage equal to the target's ATK.
