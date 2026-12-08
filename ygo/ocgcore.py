@@ -220,8 +220,18 @@ class CardDatabase:
         return self.texts.get(code, "")
 
     def string(self, desc):
-        """Effect description string for a core description id (code*16+n
-        refers to strN of that card); None for global strings we lack."""
+        """Effect description string for a core description id; None for
+        global strings we lack. Scripts make card ids with aux.Stringid,
+        code<<20 | n, meaning str(n+1) of that card (kept here under
+        code*16+n); an era copy of a card falls back to its base card's."""
+        if desc >= 1 << 20:
+            code, n = desc >> 20, desc & 0xFFFFF
+            s = self.strings.get(code * 16 + n)
+            if s is None and code in self.cards:
+                base = self.cards[code].get("alias")
+                if base:
+                    s = self.strings.get(base * 16 + n)
+            return s
         return self.strings.get(desc)
 
     _ATTR = {1: "EARTH", 2: "WATER", 4: "FIRE", 8: "WIND", 0x10: "LIGHT",

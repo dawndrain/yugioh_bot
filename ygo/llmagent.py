@@ -214,6 +214,11 @@ def chain_window_open(request, duel):
         return True
     if any(c.code in OWN_WINDOW for c in request.chains):
         return True
+    # the summon-negation window carries no timing at all; open it for the
+    # player facing the opponent's summon (not for one's own summons)
+    s = getattr(duel, "summoning", None)
+    if s is not None and s != request.player:
+        return True
     try:
         return bool(current_chain(duel))
     except Exception:

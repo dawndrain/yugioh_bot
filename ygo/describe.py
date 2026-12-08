@@ -37,6 +37,12 @@ def card_label(entry, me, db):
     if entry.location & 0xC:  # field zones: number them so twins differ
         loc += f" {entry.sequence + 1}"
     fd = "set " if entry.position & 0xA and entry.location & 0xC else ""
+    # the core names every selectable card, the opponent's hidden ones
+    # too; a player choosing a target must not learn what a set card or a
+    # card in the opponent's hand or deck is from the option list
+    if entry.controller != me and (fd or entry.location & 0x3):
+        what = "face-down card" if fd else "card"
+        return f"{what} ({who}, {fd}{loc})"
     return f"{db.name(entry.code)} ({who}, {fd}{loc})"
 
 

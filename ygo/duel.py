@@ -84,7 +84,21 @@ class Duel:
     turn_player = 0
     last_select_hint = 0  # HINT_SELECTMSG string id before a selection
 
+    # player whose Normal/Flip/inherent Special Summon is pending (between
+    # MSG_*SUMMONING and MSG_*SUMMONED): the window the core opens then is
+    # the one for negating the summon (Solemn Judgment, Horn of Heaven)
+    summoning = None
+    _SUMMON_START = (messages.MSG_SUMMONING, messages.MSG_SPSUMMONING,
+                     messages.MSG_FLIPSUMMONING)
+    _SUMMON_DONE = (messages.MSG_SUMMONED, messages.MSG_SPSUMMONED,
+                    messages.MSG_FLIPSUMMONED, messages.MSG_CHAIN_END,
+                    messages.MSG_NEW_PHASE, messages.MSG_NEW_TURN)
+
     def _handle_info(self, msg, payload):
+        if msg in self._SUMMON_START:
+            self.summoning = payload[4] if len(payload) > 4 else None
+        elif msg in self._SUMMON_DONE:
+            self.summoning = None
         if not self.record_events and msg not in (
                 messages.MSG_NEW_TURN, messages.MSG_NEW_PHASE,
                 messages.MSG_WIN, messages.MSG_RETRY):
