@@ -33,12 +33,26 @@ IDS = {
     "cat_control": 25703, "x_saber": 26077, "six_samurai": 26873, "agent":
     35168, "dino_rabbit": 30493, "wind_up": 35090, "inzektor": 2758,
     "chaos_dragon": 35025, "dragon_ruler": 37314,
+    "ed_vayu_turbo": 26032,
+    "ed_hero_frog": 41697,
+    "ed_gladiator_beast": 36063,
+    "ed_frog_monarch": 42880,
+    "ed_dragon_turbo": 74819,
+    "ed_diva_hero": 59012,
+    "ed_diva_zombie": 73950,
+    "ed_hero_beat": 21290,
+    "ed_machina_control": 43380,
+    "ed_gigavise": 63845,
+    "ed_fairy": 68153,
+    "ed_zombie_teledad": 31279,
+    "ed_lightsworn": 39883,
 }
 
 if __name__ == "__main__":
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for name, did in IDS.items():
         path = os.path.join(here, DECKS[name][0])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path):
             continue
         req = urllib.request.Request(

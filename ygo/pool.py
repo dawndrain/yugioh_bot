@@ -116,6 +116,32 @@ DECKS = {
                   "Infernity (Frog format, mid-2010)", "mid"),
     "tengu_plant": ("decks/tengu_plant_twcq09_1st.ydk",
                     "Tengu Plant Synchro (Tengu Plant format, late 2011)", "mid"),
+    "ed_vayu_turbo": ("decks/edison/vayu_turbo_bcs10_1st.ydk",
+        "Vayu Turbo (Edison format, 2010)", "mid"),
+    "ed_hero_frog": ("decks/edison/hero_frog_pbr26_1st.ydk",
+        "Hero Frog (Edison format, 2010)", "mid"),
+    "ed_gladiator_beast": ("decks/edison/gladiator_beast_beak05_1st.ydk",
+        "Gladiator Beast (Edison format, 2010)", "mid"),
+    "ed_frog_monarch": ("decks/edison/frog_monarch_ewcq08_1st.ydk",
+        "Frog Monarch (Edison format, 2010)", "mid"),
+    "ed_dragon_turbo": ("decks/edison/dragon_turbo_pbr53_1st.ydk",
+        "Dragon Turbo (Edison format, 2010)", "mid"),
+    "ed_diva_hero": ("decks/edison/diva_hero_pbr43_1st.ydk",
+        "Diva Hero (Edison format, 2010)", "mid"),
+    "ed_diva_zombie": ("decks/edison/diva_zombie_imncs03_1st.ydk",
+        "Diva Zombie (Edison format, 2010)", "mid"),
+    "ed_hero_beat": ("decks/edison/hero_beat_glad01_1st.ydk",
+        "Hero Beat (Edison format, 2010)", "mid"),
+    "ed_machina_control": ("decks/edison/machina_control_pbr28_1st.ydk",
+        "Machina Control (Edison format, 2010)", "mid"),
+    "ed_gigavise": ("decks/edison/gigavise_goppo04_1st.ydk",
+        "Gigavise (Edison format, 2010)", "mid"),
+    "ed_fairy": ("decks/edison/fairy_ewcqgre25_1st.ydk",
+        "Fairy (Edison format, 2010)", "mid"),
+    "ed_zombie_teledad": ("decks/edison/zombie_teledad_ewcq03_1st.ydk",
+        "Zombie TeleDAD (Edison format, 2010)", "mid"),
+    "ed_lightsworn": ("decks/edison/lightsworn_10fdt_2nd.ydk",
+        "Lightsworn (Edison format, 2010)", "mid"),
     # more Goat format lists (Format Library, mostly 2025-26 events)
     "chaos_control": ("decks/chaos_control_gfwc26_1st.ydk",
         "Chaos Control (Goat format, 2005)", "goat"),
@@ -510,6 +536,10 @@ GOAT_MEMES = [
     "kuhb_shield_and_sword_aggro", "kuhb_yamata_dragon_burn",
     "kuhb_zombies_top8"]
 GOAT_FIELD2 = GOAT_TOURNAMENT + GOAT_MEMES
+
+# Edison format (2010): the three cross-format Edison decks plus the 13
+# most successful other deck types on Format Library (best winning list each)
+EDISON = ["blackwing", "quickdraw", "frog_otk", "ed_vayu_turbo", "ed_hero_frog", "ed_gladiator_beast", "ed_frog_monarch", "ed_dragon_turbo", "ed_diva_hero", "ed_diva_zombie", "ed_hero_beat", "ed_machina_control", "ed_gigavise", "ed_fairy", "ed_zombie_teledad", "ed_lightsworn"]
 
 CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
                "dino_rabbit", "wind_up", "inzektor", "chaos_dragon",
