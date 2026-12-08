@@ -179,11 +179,18 @@ class CardDatabase:
         """Era versions of cards the database lacks (decks/local_cards):
         each is a copy of a base card under a new id with its own script
         and printed text, named "... (Pre-Errata)" so the deck loader
-        picks it up for old lists."""
+        picks it up for old lists. texts.json there replaces the text of
+        existing ids with the era's printed wording."""
+        import json
+        tpath = os.path.join(LOCAL_CARDS, "texts.json")
+        if os.path.exists(tpath):
+            with open(tpath) as f:
+                for k, v in json.load(f).items():
+                    if k.isdigit():
+                        self.texts[int(k)] = v
         path = os.path.join(LOCAL_CARDS, "cards.json")
         if not os.path.exists(path):
             return
-        import json
         with open(path) as f:
             for c in json.load(f):
                 base = self.cards.get(c["base"])
