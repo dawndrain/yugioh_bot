@@ -46,6 +46,11 @@ IDS = {
     "ed_fairy": 68153,
     "ed_zombie_teledad": 31279,
     "ed_lightsworn": 39883,
+    "ocg_exodia": 73596,
+    "wcs03_hand_control": 3002,
+    "wcs03_tomato_control": 3003,
+    "usnc05_goat_control": 4091,
+    "usnc06_chaos_return": 22434,
 }
 
 if __name__ == "__main__":

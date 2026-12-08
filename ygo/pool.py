@@ -17,7 +17,7 @@ import re
 
 from .ocgcore import CardDatabase
 
-_SUFFIX = re.compile(r"\s*\((pre-errata|goat)\)\s*$", re.I)
+_SUFFIX = re.compile(r"\s*\((pre-errata|goat|vol\. 6)\)\s*$", re.I)
 
 
 def base_name(name):
@@ -25,13 +25,17 @@ def base_name(name):
 
 
 class CardPool:
-    def __init__(self, db: CardDatabase = None, pre_errata=True, goat_era=False):
+    def __init__(self, db: CardDatabase = None, pre_errata=True, goat_era=False,
+                 vol6=False):
         """goat_era: for lists from 2006 and earlier, prefer the database's
-        "(GOAT)" entry for a card (2005 rulings) over its "(Pre-Errata)" one."""
+        "(GOAT)" entry for a card (2005 rulings) over its "(Pre-Errata)" one.
+        vol6: for 1999-2001 OCG lists, prefer the "(Vol. 6)" local cards
+        (first Japanese printings) over both."""
         self.db = db or CardDatabase()
         self.pre_errata = pre_errata
         self.old = {}  # lowercase base name -> era id
-        for tag in (("(Pre-Errata)", "(GOAT)") if goat_era else ("(Pre-Errata)",)):
+        tags = ("(Pre-Errata)", "(GOAT)") if goat_era or vol6 else ("(Pre-Errata)",)
+        for tag in tags + (("(Vol. 6)",) if vol6 else ()):
             found = {}
             for cid, name in self.db.names.items():
                 if name.endswith(tag):
@@ -116,6 +120,16 @@ DECKS = {
                   "Infernity (Frog format, mid-2010)", "mid"),
     "tengu_plant": ("decks/tengu_plant_twcq09_1st.ydk",
                     "Tengu Plant Synchro (Tengu Plant format, late 2011)", "mid"),
+    "ocg_exodia": ("decks/early/ocg_exodia_oms05_1st.ydk",
+        "Exodia (OCG Exodia format, 2000)", "ocg2000"),
+    "wcs03_hand_control": ("decks/early/hand_control_wcs03_1st.ydk",
+        "Hand Control (Yata format; 2003 World Champion, Ng Yu Leung)", "old"),
+    "wcs03_tomato_control": ("decks/early/tomato_control_wcs03_2nd.ydk",
+        "Tomato Control (Yata format; 2003 Worlds runner-up, Shigeki Kitamura)", "old"),
+    "usnc05_goat_control": ("decks/early/goat_control_usnc05_1st.ydk",
+        "Goat Control (Goat format; 2005 US National Champion, Max Suffridge)", "goat"),
+    "usnc06_chaos_return": ("decks/early/chaos_return_usnc06_1st.ydk",
+        "Chaos Return (Chaos Return format; 2006 US National Champion, Austin Kulman)", "old"),
     "ed_vayu_turbo": ("decks/edison/vayu_turbo_bcs10_1st.ydk",
         "Vayu Turbo (Edison format, 2010)", "mid"),
     "ed_hero_frog": ("decks/edison/hero_frog_pbr26_1st.ydk",
@@ -537,6 +551,13 @@ GOAT_MEMES = [
     "kuhb_zombies_top8"]
 GOAT_FIELD2 = GOAT_TOURNAMENT + GOAT_MEMES
 
+# Championship lists from the game's first years (period-accurate, unlike
+# the modern revival-event lists elsewhere; yata_chaos is the 2004 US
+# National winner), plus a 2000 OCG Exodia list (from a 2026 revival event,
+# with the first-printing Sangan and Witch: see decks/local_cards).
+EARLY = ["ocg_exodia", "wcs03_hand_control", "wcs03_tomato_control",
+         "yata_chaos", "usnc05_goat_control", "usnc06_chaos_return"]
+
 # Edison format (2010): the three cross-format Edison decks plus the 13
 # most successful other deck types on Format Library (best winning list each)
 EDISON = ["blackwing", "quickdraw", "frog_otk", "ed_vayu_turbo", "ed_hero_frog", "ed_gladiator_beast", "ed_frog_monarch", "ed_dragon_turbo", "ed_diva_hero", "ed_diva_zombie", "ed_hero_beat", "ed_machina_control", "ed_gigavise", "ed_fairy", "ed_zombie_teledad", "ed_lightsworn"]
@@ -549,7 +570,7 @@ CHALLENGERS = ["cat_control", "x_saber", "six_samurai", "agent",
 def load_deck(name, db):
     """(main, extra) for a registered deck. Goat lists resolve to the goat
     card pool's ids (2005 texts); lists from 2006 and earlier prefer goat
-    then pre-errata entries; later ones take pre-errata texts where the
+    then pre-errata entries ("ocg2000" lists the Vol. 6 local cards first); later ones take pre-errata texts where the
     database has them."""
     from .ocgcore import REPO
     path, _label, fmt = DECKS[name]
@@ -557,7 +578,8 @@ def load_deck(name, db):
     if fmt == "goat":
         from .goat import GoatPool
         return GoatPool(db).load_decklist(path)
-    return CardPool(db, goat_era=(fmt == "old")).load_decklist(path)
+    return CardPool(db, goat_era=(fmt == "old"),
+                    vol6=(fmt == "ocg2000")).load_decklist(path)
 
 
 def deck_notes(name):

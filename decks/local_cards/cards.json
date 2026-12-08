@@ -5,5 +5,19 @@
   "name": "Armory Arm (Pre-Errata)",
   "text": "1 Tuner + 1 or more non-Tuner monsters\nOnce per turn, you can equip this card to a monster OR unequip it to Special Summon this card in face-up Attack Position. While equipped to a monster by this effect, that monster gains 1000 ATK. When the equipped monster destroys a monster by battle and sends it to the Graveyard, inflict damage to your opponent equal to the destroyed monster's ATK.",
   "why": "The first erratum added 'equal to the ATK of the destroyed monster in the Graveyard'. The modern script deals no damage if the monster has left the Graveyard by resolution, which breaks the 2010 Frog OTK loop with Colossal Fighter (it revives itself first). This copy fixes the damage when the effect activates."
+ },
+ {
+  "id": 526202165,
+  "base": 26202165,
+  "name": "Sangan (Vol. 6)",
+  "text": "When this card is sent to the Graveyard, add 1 monster with ATK 1500 or less from your Deck to your hand, then shuffle your Deck. [Original Japanese text, Vol.6 (1999): no \"from the field\".]",
+  "why": "The first Japanese printing (Vol.6, 1999) had no 'from the field'; the Japanese Metal Raiders reprint added it, and every TCG printing has it. Under the old text, discarding this card (e.g. to Graceful Charity) searched, which early OCG Exodia decks used to find Exodia pieces. Picked only for 'ocg2000' decks."
+ },
+ {
+  "id": 578010363,
+  "base": 78010363,
+  "name": "Witch of the Black Forest (Vol. 6)",
+  "text": "When this card is sent to the Graveyard, add 1 monster with DEF 1500 or less from your Deck to your hand, then shuffle your Deck. [Original Japanese text, Vol.6 (1999): no \"from the field\".]",
+  "why": "The first Japanese printing (Vol.6, 1999) had no 'from the field'; the Japanese Metal Raiders reprint added it, and every TCG printing has it. Under the old text, discarding this card (e.g. to Graceful Charity) searched, which early OCG Exodia decks used to find Exodia pieces. Picked only for 'ocg2000' decks."
  }
 ]
