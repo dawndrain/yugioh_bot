@@ -51,6 +51,15 @@ def _eff(db, desc):
     return f" — {s}" if s else ""
 
 
+def mandatory_entry(request, e):
+    """In a forced chain window (the engine allows no pass), the entries
+    that are the pending mandatory trigger: Snatch Steal or Nightmare Wheel
+    at Standby, Tsukuyomi's or Swords' End Phase effect. The message does
+    not flag them; they are the effects of face-up cards, while the optional
+    extras offered with them are activations from the hand or of Set cards."""
+    return bool(request.forced) and e.location != 0x2 and not e.position & 0xA
+
+
 def describe(request, resp, db):
     name = lambda c: db.name(c)
     if isinstance(request, M.SelectIdleCmd):
@@ -83,6 +92,11 @@ def describe(request, resp, db):
         if v < 0:
             return "Pass (no chain)"
         e = request.chains[v]
+        if mandatory_entry(request, e):
+            alone = sum(mandatory_entry(request, c) for c in request.chains) == 1
+            return (f"Resolve: {name(e.code)}{_eff(db, e.description)} (mandatory"
+                    + ("; choose this to chain nothing else)" if alone and
+                       len(request.chains) > 1 else ")"))
         return f"Chain: {name(e.code)}{_eff(db, e.description)}"
     if isinstance(request, M.SelectYesNo):
         v = _i32(resp)
@@ -146,6 +160,9 @@ def prompt_title(request, db, hint=0):
     if isinstance(request, M.SelectBattleCmd):
         return "Battle Phase — choose an action"
     if isinstance(request, M.SelectChain):
+        if request.forced:
+            return ("Chain window — a mandatory effect must go on the chain "
+                    "(there is no pass)")
         return "Chain window — respond?"
     if isinstance(request, (M.SelectCard, M.SelectTribute)):
         lo, hi = request.min, request.max
