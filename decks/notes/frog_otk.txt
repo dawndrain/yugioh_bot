@@ -25,6 +25,8 @@ Phase with no Spell/Trap on your field) is for drawing and stalling:
 Moray of Greed, Pot of Avarice and Salvage refill the hand.
 Dupe Frog's search ("when this card is sent from the field to the
 Graveyard: you can add a Frog") does NOT happen when Dupe Frog is
-Tributed as the cost of Substitoad (or any cost): it misses its timing.
-It works when Dupe Frog is destroyed, used as Synchro Material, or sent
-by Swap Frog's effect. Do not count on a search from a Substitoad tribute.
+Tributed as the cost of Substitoad (or any cost), and NOT when it is used
+as Synchro Material (the Synchro Summon happens after it is sent, so the
+optional trigger misses its timing). It works when Dupe Frog is destroyed
+(in battle or by a card effect) or sent by Swap Frog's effect. Do not
+count on a search from a Substitoad tribute or a Synchro Summon.
