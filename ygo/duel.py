@@ -95,6 +95,7 @@ class Duel:
                     messages.MSG_NEW_PHASE, messages.MSG_NEW_TURN)
 
     revealed = ()  # (player shown to, controller, location, sequence, code)
+    targeted = frozenset()  # players whose field cards the chain targets
 
     def _handle_info(self, msg, payload):
         if msg == 31:  # MSG_CONFIRM_CARDS: these cards were shown to a player
@@ -108,6 +109,14 @@ class Duel:
             self.revealed = tuple(got)
         elif msg == messages.MSG_NEW_PHASE:
             self.revealed = ()
+        if msg == 83:  # MSG_BECOME_TARGET: controllers of the cards targeted
+            import struct
+            (n,) = struct.unpack_from("<I", payload, 0)
+            self.targeted = self.targeted | {
+                payload[4 + 10 * k] for k in range(n)
+                if payload[5 + 10 * k] & 0x0C}  # on the field
+        elif msg in (messages.MSG_CHAIN_END, messages.MSG_NEW_PHASE):
+            self.targeted = frozenset()
         if msg in self._SUMMON_START:
             self.summoning = payload[4] if len(payload) > 4 else None
         elif msg in self._SUMMON_DONE:

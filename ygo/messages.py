@@ -265,7 +265,9 @@ class SelectPlace(Request):
         """
         places = []
         from .ocgcore import LOCATION_MZONE, LOCATION_SZONE
-        for side in (0, 1):
+        # a zone to lock (Kashtira Shangri-Ira): the opponent's come first,
+        # so default picks never lock one's own zone
+        for side in ((1, 0) if self.disfield else (0, 1)):
             player = self.player if side == 0 else 1 - self.player
             base = side * 16
             for seq in range(7):

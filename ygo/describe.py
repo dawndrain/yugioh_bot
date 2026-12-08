@@ -139,9 +139,10 @@ def describe(request, resp, db):
         if len(resp) >= 3:
             loc = "monster zone" if resp[1] == 4 else "spell/trap zone"
             side = "your" if resp[0] == request.player else "opponent's"
+            verb = "Lock (make unusable)" if request.disfield else "Place in"
             if resp[1] == 4 and resp[2] >= 5:
-                return f"Place in {side} Extra Monster Zone {resp[2] - 4}"
-            return f"Place in {side} {loc} {resp[2] + 1}"
+                return f"{verb} {side} Extra Monster Zone {resp[2] - 4}"
+            return f"{verb} {side} {loc} {resp[2] + 1}"
         return "Place"
     if isinstance(request, M.SelectOption):
         i = _i32(resp)
@@ -183,9 +184,13 @@ def prompt_title(request, db, hint=0):
         why = SELECT_HINTS.get(hint, "")
         return f"Select cards ({lo}–{hi}){' ' + why if why else ''}"
     if isinstance(request, M.SelectUnselectCard):
-        lo, hi = request.min, request.max
         why = SELECT_HINTS.get(hint, "")
-        return f"Select cards ({lo}–{hi}){' ' + why if why else ''}"
+        # asked once per card (a Pendulum Summon's monsters, say), so the
+        # engine's min/max read like a one-card limit; say how it works
+        return ("Select cards one at a time: pick one now; you will be asked "
+                "again for the next" + (", or finish" if request.finishable
+                                       else "")
+                + (f" ({why})" if why else ""))
     if isinstance(request, M.SelectSum):
         return f"Select cards summing to {request.acc}"
     if isinstance(request, M.SelectPosition):

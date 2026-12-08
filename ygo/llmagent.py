@@ -573,10 +573,12 @@ class ClaudeAgent:
                                  + ", ".join(self.db.name(m) for m in mats))
                     if counters:
                         more += f", {counters} counter{'s' if counters != 1 else ''}"
-                stats = (f"ATK {c.attack}, Link-{row['level'] & 0xFF} "
+                atk = c.attack if c.attack >= 0 else "?"  # mid-summon
+                dfn = c.defense if c.defense >= 0 else "?"
+                stats = (f"ATK {atk}, Link-{row['level'] & 0xFF} "
                          f"(arrows: {link_arrows(row['def_'])})"
                          if row.get("type", 0) & 0x4000000
-                         else f"ATK {c.attack}/DEF {c.defense}")
+                         else f"ATK {atk}/DEF {dfn}")
                 out.append(f"[{tag}] {nm} ({POS.get(c.position & 0xF, '?')}, "
                            f"{stats}{more})")
             else:
@@ -1015,6 +1017,15 @@ class ClaudeAgent:
                        self._announce_codes(duel, request)]
         else:
             options = llm_options(request, self.rng, duel, cap=self.cap)
+        zone_hint = None
+        if isinstance(request, M.SelectPlace) and request.count == 1 \
+                and len(options) == 1 and self._zone_matters(request):
+            # which zone to lock, or the column a card like Infinite
+            # Impermanence will watch, is the pilot's call
+            options = [request.encode([p]) for p in request.free_places()]
+            zone_hint = ("Zones are numbered 1-5 from each player's own left, "
+                         "so your zone N shares a column with the opponent's "
+                         "zone 6-N (and with your other zone N).")
         # several cards out of many (Mudora returning 1-3 of 20 GY cards):
         # too many sets to list, so list each card once and take "picks"
         pick_mode = False
@@ -1081,6 +1092,8 @@ class ClaudeAgent:
                      'comma-separated. Until one of them is activated, you '
                      'will not be asked again this phase (leave it out to be '
                      'asked at every chance).')
+        if zone_hint:
+            user += "\n" + zone_hint
         if announce:
             user += ('\nThe options above are only cards you have seen. To '
                      'declare any other card, add "card": "<exact card name>" '
@@ -1198,6 +1211,7 @@ class ClaudeAgent:
             "note": note, "error": err, "ms": round(self.last_ms),
             "usage": use_total}
         self.transcript.append(self.last)
+        self._last_label = labels[choice] if choice < len(labels) else ""
         if self.verbose:
             print(f"[{self.name}] T{duel.turn} -> {labels[choice]}"
                   f"  | {why}"
@@ -1254,6 +1268,22 @@ class ClaudeAgent:
         return out[:4]
 
 
+    _last_label = ""  # the label of the model's last choice
+
+    def _zone_matters(self, request):
+        """A zone choice worth a model call: a zone to lock, or placing a
+        card whose text cares about columns (Infinite Impermanence)."""
+        if request.disfield:
+            return True
+        if not any(p[1] == 8 for p in request.free_places()):
+            return False
+        if not hasattr(self, "_column_names"):
+            self._column_names = [
+                self.db.name(c).lower() for c in self._known
+                if "column" in (self.db.text(c) or "").lower()]
+        lab = self._last_label.lower()
+        return any(n and n in lab for n in self._column_names)
+
     _wait = None  # ((turn, phase), {card names}) while holding a response
 
     def _waiting_window(self, duel, request):
@@ -1266,8 +1296,8 @@ class ClaudeAgent:
         return resp
 
     def _wait_hit(self, duel):
-        """True when a model call is due: no wait list for this phase, or a
-        card it names is on the chain."""
+        """True when a model call is due: no wait list for this phase, a
+        card it names is on the chain, or the chain targets your cards."""
         if self._wait is None or self._wait[0] != (duel.turn, duel.phase):
             self._wait = None
             return True
@@ -1279,6 +1309,8 @@ class ClaudeAgent:
         if names & self._wait[1]:
             self._wait = None
             return True
+        if self._me in getattr(duel, "targeted", ()):
+            return True  # one of your cards is targeted: worth a look
         return False
 
     DEBRIEF = (
