@@ -245,6 +245,13 @@ def chain_window_open(request, duel):
         return True
     if (request.hint_timing[0] | request.hint_timing[1]) & LLM_TIMINGS:
         return True
+    # the core's own count of optional triggers (plus effects whose hint
+    # timing matches) in this window: the official client prompts a human
+    # whenever it is nonzero. Without it, optional "you can" triggers at
+    # other timings (after a chain resolves, on a position change, ...)
+    # were declined unseen: Kashtira Big Bang, Swap Frog, Fishborg Blaster
+    if request.spe_count:
+        return True
     if any(c.code in OWN_WINDOW for c in request.chains):
         return True
     # the summon-negation window carries no timing at all; open it for the
