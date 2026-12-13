@@ -78,7 +78,10 @@ class GameLog:
         v = self.viewer
         if m == "move":
             frm, to = e["from"], e["to"]
-            self.where.pop(frm[:3], None)
+            # two monsters trading places (Creature Swap) arrive as two
+            # moves: the second must not erase what the first put there
+            if self.where.get(frm[:3]) in (e["code"], None) or not frm[1] & 0x0C:
+                self.where.pop(frm[:3], None)
             if to[1] & 0x0C:
                 self.where[to[:3]] = e["code"]
             src = self.piles.get((frm[0], frm[1]))
